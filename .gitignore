@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+artifacts/
+build/
+zig-out/
+.zig-cache/
+zig-cache/
+NexusTemp/
+*.apk
+*.aab
+*.keystore
+*.jks
