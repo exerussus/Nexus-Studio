@@ -1,0 +1,71 @@
+{
+  "tasks": {
+    "dotnet.info": {
+      "summary": "Check the .NET SDK used by the build",
+      "program": "dotnet",
+      "args": [
+        "--info"
+      ],
+      "timeout": 120
+    },
+    "setup.check": {
+      "summary": "Show what the toolchain has and what is missing",
+      "program": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "setup.ps1",
+        "check"
+      ],
+      "timeout": 900
+    },
+    "setup.install": {
+      "summary": "Install what is missing (add --accept-licenses for Android, --platform to choose)",
+      "program": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "setup.ps1",
+        "install",
+        "--yes"
+      ],
+      "timeout": 5400
+    },
+    "setup.publish": {
+      "summary": "Build the standalone installer (NativeAOT) into artifacts/setup",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "tools/Setup/Setup.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/setup",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/setup/nexus-setup.exe"
+      ]
+    },
+    "setup.selftest": {
+      "summary": "Run the published installer against a throwaway toolchain folder (Windows platform only)",
+      "program": "powershell",
+      "args": [
+        "-NoProfile",
+        "-Command",
+        "& .\\artifacts\\setup\\nexus-setup.exe install -p windows --yes; exit $LASTEXITCODE"
+      ],
+      "env": {
+        "NEXUS_TOOLCHAINS": "%TEMP%\\nexus-selftest\\toolchains"
+      },
+      "timeout": 1800
+    }
+  }
+}

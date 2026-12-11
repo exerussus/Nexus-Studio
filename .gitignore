@@ -13,3 +13,4 @@ NexusTemp/
 *.aab
 *.keystore
 *.jks
+.nexus/

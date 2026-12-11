@@ -1,0 +1,58 @@
+name: setup
+
+# Builds the standalone installer (NativeAOT, no .NET needed to run it)
+# and attaches it to the GitHub release of a version tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64, file: NexusSetup-win-x64.exe }
+          - { os: ubuntu-latest, rid: linux-x64, file: NexusSetup-linux-x64 }
+          - { os: macos-latest, rid: osx-arm64, file: NexusSetup-osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish
+        run: dotnet publish tools/Setup/Setup.csproj -c Release -r ${{ matrix.rid }} -o out
+      - name: Rename
+        shell: bash
+        run: |
+          src=out/nexus-setup
+          [ -f out/nexus-setup.exe ] && src=out/nexus-setup.exe
+          cp "$src" "${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file /dev/null
+          fi

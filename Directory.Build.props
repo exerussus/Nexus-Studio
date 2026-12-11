@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -14,4 +14,5 @@
     <Authors>Nexus Studio contributors</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
   </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory).nexus/toolchain.props" Condition="Exists('$(MSBuildThisFileDirectory).nexus/toolchain.props')" />
 </Project>

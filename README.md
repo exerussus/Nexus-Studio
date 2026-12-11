@@ -48,6 +48,10 @@ Nexus Studio is an engine for 2D and 3D games written in C# on top of a small na
 
 The architecture is designed for 3D from day one; the engine is developed and validated on 2D first.
 
+## Getting started
+
+Download `NexusSetup` for your system from [Releases](../../releases) and run it: it asks which platforms you need, shows the licenses and installs everything into your user folder. Working in the repository, run `setup.cmd` (Windows) or `./setup.sh` instead. Details: [docs/en/setup.md](docs/en/setup.md).
+
 ## Repository
 
 | Path | Contents |

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>nexus-setup</AssemblyName>
+    <RootNamespace>NexusStudio.Setup</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- список инструментов вшит в exe: запущенный вне репозитория, он знает, что ставить -->
+    <EmbeddedResource Include="../../toolchain.json" LogicalName="toolchain.json" />
+  </ItemGroup>
+</Project>

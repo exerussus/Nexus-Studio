@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "dotnet": {
+    "channel": "11.0",
+    "quality": "GA"
+  },
+  "defaultPlatforms": [
+    "windows",
+    "android"
+  ],
+  "tools": [
+    {
+      "id": "dotnet",
+      "title": ".NET SDK 11",
+      "kind": "dotnet",
+      "for": [
+        "windows",
+        "android",
+        "web",
+        "engine"
+      ],
+      "sizeMb": 250
+    },
+    {
+      "id": "msvc",
+      "title": "MSVC build tools (NativeAOT linker)",
+      "kind": "msvc",
+      "for": [
+        "windows"
+      ],
+      "hint": "Install Visual Studio Build Tools with the C++ workload (needs admin): winget install Microsoft.VisualStudio.2022.BuildTools --override \"--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\""
+    },
+    {
+      "id": "workload-android",
+      "title": ".NET workload: android",
+      "kind": "workload",
+      "workload": "android",
+      "for": [
+        "android"
+      ],
+      "needs": [
+        "dotnet"
+      ],
+      "sizeMb": 400
+    },
+    {
+      "id": "jdk",
+      "title": "JDK 21 (Eclipse Temurin)",
+      "kind": "adoptium",
+      "feature": 21,
+      "for": [
+        "android"
+      ],
+      "dir": "jdk/21",
+      "sizeMb": 190
+    },
+    {
+      "id": "android-sdk",
+      "title": "Android SDK packages",
+      "kind": "android-deps",
+      "tfm": "net11.0-android",
+      "for": [
+        "android"
+      ],
+      "needs": [
+        "workload-android",
+        "jdk"
+      ],
+      "license": "android",
+      "sizeMb": 300
+    },
+    {
+      "id": "android-ndk",
+      "title": "Android NDK r28c",
+      "kind": "sdkmanager",
+      "package": "ndk;28.2.13676358",
+      "path": "ndk/28.2.13676358",
+      "for": [
+        "android"
+      ],
+      "needs": [
+        "android-sdk"
+      ],
+      "license": "android",
+      "sizeMb": 750
+    },
+    {
+      "id": "cmake",
+      "title": "CMake 3.31 + Ninja (native core)",
+      "kind": "sdkmanager",
+      "package": "cmake;3.31.6",
+      "path": "cmake/3.31.6",
+      "for": [
+        "engine"
+      ],
+      "needs": [
+        "android-sdk"
+      ],
+      "license": "android",
+      "sizeMb": 50
+    }
+  ]
+}
