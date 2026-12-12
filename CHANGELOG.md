@@ -3,6 +3,18 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.7.0] — 2026-12-12
+
+### Added
+- UI core, step 4: rendering (`src/AppCore.Ui/Render`). `UiRenderer` turns a styled, laid-out tree into a draw list: background colours, borders with width and colour per side, per-corner radii (scaled down together when too large), background images with size, position, repeat, scale mode and tint, 9-slice, text, opacity down the tree, `translate`/`rotate`/`scale` about `transform-origin`, `overflow: hidden` clipping, `visibility`. Building the list allocates nothing.
+- Text: MSDF fonts from msdf-atlas-gen JSON (`UiFont`, `UiFontSet`), line breaking at spaces and inside long words, the nine `-unity-text-align` anchors, ellipsis, letter/word/paragraph spacing, outline, shadow with blur, synthetic bold and italic. Text elements measure themselves for layout.
+- Native core: a 128-byte instanced UI quad (rounded box with per-side borders and colours, MSDF glyph with outline, rounded textured image) under a 2D affine transform; batches with their own texture and scissor rectangle; premultiplied alpha; `nx_texture_load` decodes PNG/JPEG/TGA/BMP (stb_image).
+- `samples/UiGallery`: a UXML/USS screen drawn by the UI core with hover and press, for Windows and Android; tasks `gallery.win`, `gallery.measure`, `gallery.hover`, `gallery.android`.
+- Documentation: `docs/en/ui-rendering.md`.
+
+### Changed
+- `nx_frame_desc` takes UI quads and batches instead of the prototype quad format; the prototype draws through the new format.
+
 ## [0.6.0] — 2026-12-12
 
 ### Added

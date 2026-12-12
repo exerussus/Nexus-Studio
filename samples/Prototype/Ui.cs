@@ -7,30 +7,34 @@ namespace NexusStudio.Prototype;
 internal static class Ui
 {
     public const int MaxQuads = 8192;
-    public static readonly NxQuad[] Quads = new NxQuad[MaxQuads];
+    public static readonly NxUiQuad[] Quads = new NxUiQuad[MaxQuads];
     public static int Count;
 
     public static void Begin() => Count = 0;
 
     public static uint Rgba(byte r, byte g, byte b, byte a = 255) => r | ((uint)g << 8) | ((uint)b << 16) | ((uint)a << 24);
 
-    public static void Rect(float x, float y, float w, float h, uint color, float radius = 0)
+    public static unsafe void Rect(float x, float y, float w, float h, uint color, float radius = 0)
     {
         if (Count >= MaxQuads)
         {
             return;
         }
 
-        ref NxQuad q = ref Quads[Count++];
+        ref NxUiQuad q = ref Quads[Count++];
+        q = default;
         q.X = x;
         q.Y = y;
         q.W = w;
         q.H = h;
-        q.U0 = q.V0 = q.U1 = q.V1 = 0;
-        q.Color = color;
-        q.Radius = radius;
-        q.Kind = 0;
-        q.PxRange = 0;
+        q.M00 = q.M11 = 1;
+        q.Fill = color;
+        for (int i = 0; i < 4; i++)
+        {
+            q.Radius[i] = radius;
+        }
+
+        q.Kind = NxQuadKind.Box;
     }
 
     /// <summary>Draws text on a baseline; returns the x after the last glyph.</summary>

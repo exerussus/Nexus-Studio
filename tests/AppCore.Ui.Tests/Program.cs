@@ -17,6 +17,7 @@ internal static class Program
         LayoutOracle.Register();
         StyleTests.Register();
         UxmlTests.Register();
+        RenderTests.Register();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)

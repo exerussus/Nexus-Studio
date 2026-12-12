@@ -87,6 +87,8 @@ public sealed class UiElementRegistry
             }
 
             t.Text[element] = info.Get(text) ?? string.Empty;
+            t.HasMeasure[element] = true;
+            t.Measure ??= UiText.Measure;
         };
     }
 }

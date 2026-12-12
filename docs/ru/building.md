@@ -9,6 +9,7 @@
 | Нативное ядро `nx_core` (SDL3 + sokol_gfx) | `native/` | пресеты CMake |
 | C#-привязки | `src/AppCore.Native/` | .NET 11 |
 | Прототип | `samples/Prototype/` | .NET 11, NativeAOT |
+| Галерея UI | `samples/UiGallery/` | .NET 11, NativeAOT |
 | Упаковщик APK | `tools/ApkBuild/` | .NET 11 |
 
 SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
@@ -38,3 +39,5 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 ## Замеры
 
 С `NX_FRAMES=<n>` прототип печатает цифры и выходит; `NX_VSYNC=0` выключает vsync, `NX_CAPTURE=<file.bmp>` сохраняет последний кадр (Windows). В отчёте: время инициализации, время до первого кадра, среднее и p99 время кадра, байты, выделенные после прогрева (ожидается 0).
+
+Галерея UI (`samples/UiGallery`) собирается так же (`gallery.win`, `gallery.android`) и понимает те же переменные `NX_*`, а также `NX_HOVER=x,y` (позиция указателя в пикселях, для снимков стилей наведения); дополнительно выводит время на стили, раскладку и список отрисовки. См. [ui-rendering.md](ui-rendering.md).

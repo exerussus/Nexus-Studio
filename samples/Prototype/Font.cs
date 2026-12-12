@@ -100,13 +100,15 @@ internal static class Font
     public static float Advance(int g) => g >= 0 ? advance[g] : 0;
 
     /// <summary>Appends the glyph quad; false for glyphs without an image (space).</summary>
-    public static bool Quad(int g, float x, float baseline, float size, uint color, ref NxQuad q)
+    public static bool Quad(int g, float x, float baseline, float size, uint color, ref NxUiQuad q)
     {
         if (g < 0 || !visible[g])
         {
             return false;
         }
 
+        q = default;
+        q.M00 = q.M11 = 1;
         q.X = x + planeL[g] * size;
         q.Y = baseline + planeT[g] * size;
         q.W = (planeR[g] - planeL[g]) * size;
@@ -115,10 +117,10 @@ internal static class Font
         q.V0 = v0[g];
         q.U1 = u1[g];
         q.V1 = v1[g];
-        q.Color = color;
-        q.Radius = 0;
-        q.Kind = 1;
-        q.PxRange = PxRange;
+        q.Fill = color;
+        q.Kind = NxQuadKind.Glyph;
+        q.RangeX = PxRange / AtlasW;
+        q.RangeY = PxRange / AtlasH;
         return true;
     }
 }

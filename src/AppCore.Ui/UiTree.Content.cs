@@ -16,6 +16,9 @@ public sealed partial class UiTree
     public string?[] Text = Array.Empty<string?>();
     public PickingMode[] Picking = Array.Empty<PickingMode>();
 
+    /// <summary>Fonts for measuring and drawing text; text elements measure as empty without them.</summary>
+    public UiFontSet? Fonts;
+
     public void SetText(int i, string? text)
     {
         if (string.Equals(Text[i], text, StringComparison.Ordinal))

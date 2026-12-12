@@ -1,0 +1,642 @@
+using System;
+
+namespace NexusStudio.AppCore.Ui;
+
+/// <summary>A texture the host uploaded for an image path.</summary>
+public readonly struct UiImage
+{
+    public readonly uint Texture;
+    public readonly int Width, Height;
+
+    public UiImage(uint texture, int width, int height)
+    {
+        Texture = texture;
+        Width = width;
+        Height = height;
+    }
+}
+
+/// <summary>Resolves background-image paths (interned) to textures.</summary>
+public interface IUiImages
+{
+    bool TryGet(int path, out UiImage image);
+}
+
+/// <summary>2D affine transform: screen = (A*x + B*y + Tx, C*x + D*y + Ty).</summary>
+public readonly struct UiAffine
+{
+    public readonly float A, B, C, D, Tx, Ty;
+
+    public UiAffine(float a, float b, float c, float d, float tx, float ty)
+    {
+        A = a;
+        B = b;
+        C = c;
+        D = d;
+        Tx = tx;
+        Ty = ty;
+    }
+
+    public static UiAffine Scale(float s) => new(s, 0, 0, s, 0, 0);
+
+    /// <summary>This transform after <paramref name="m"/> (m is applied first).</summary>
+    public UiAffine Then(in UiAffine m) =>
+        new(A * m.A + B * m.C, A * m.B + B * m.D, C * m.A + D * m.C, C * m.B + D * m.D, A * m.Tx + B * m.Ty + Tx, C * m.Tx + D * m.Ty + Ty);
+
+    public UiAffine Translated(float x, float y) => new(A, B, C, D, A * x + B * y + Tx, C * x + D * y + Ty);
+
+    public float X(float x, float y) => A * x + B * y + Tx;
+
+    public float Y(float x, float y) => C * x + D * y + Ty;
+
+    public bool IsAxisAligned => B == 0 && C == 0;
+}
+
+/// <summary>
+/// Turns a styled, laid-out tree into a draw list: backgrounds and borders, background images (with
+/// size, position and 9-slice), text, opacity, transforms and overflow clipping, in painter's order.
+/// Allocates nothing in steady state.
+/// </summary>
+public sealed class UiRenderer
+{
+    private const float ItalicShear = 0.2f;
+    private const float BoldWeight = 0.045f;
+
+    private readonly UiTextLayout text = new();
+
+    /// <summary>Framebuffer pixels per layout unit (the panel scale).</summary>
+    public float Scale { get; set; } = 1;
+    public IUiImages? Images { get; set; }
+    /// <summary>Elements drawn by the last <see cref="Build"/>.</summary>
+    public int Drawn { get; private set; }
+
+    public static uint Pack(Color4 c, float opacity)
+    {
+        static uint B(float v) => (uint)Math.Clamp((int)(v * 255f + 0.5f), 0, 255);
+        return B(c.R) | (B(c.G) << 8) | (B(c.B) << 16) | (B(c.A * opacity) << 24);
+    }
+
+    public void Build(UiTree t, int root, UiDrawList list)
+    {
+        list.Clear();
+        Drawn = 0;
+        var clip = new Clip { W = -1 };
+        int parent = t.Parent[root];
+        UiAffine m = UiAffine.Scale(Scale);
+        if (parent >= 0)
+        {
+            m = m.Translated(t.RectX[parent], t.RectY[parent]);
+        }
+
+        Visit(t, root, m, 1, clip, list);
+    }
+
+    private struct Clip
+    {
+        public int X, Y, W, H;
+    }
+
+    private void Visit(UiTree t, int e, UiAffine parentM, float parentOpacity, Clip clip, UiDrawList list)
+    {
+        if (t.Display[e] == Display.None)
+        {
+            return;
+        }
+
+        float opacity = parentOpacity * t.Opacity[e];
+        if (opacity <= 0.001f)
+        {
+            return;
+        }
+
+        int p = t.Parent[e];
+        float ox = p >= 0 ? t.RectX[e] - t.RectX[p] : t.RectX[e];
+        float oy = p >= 0 ? t.RectY[e] - t.RectY[p] : t.RectY[e];
+        float w = t.RectW[e], h = t.RectH[e];
+        UiAffine m = parentM.Translated(ox, oy);
+        if (HasTransform(t, e))
+        {
+            m = m.Then(Local(t, e, w, h));
+        }
+
+        if (t.Visibility[e] == Visibility.Visible)
+        {
+            Drawn++;
+            DrawBox(t, e, m, w, h, opacity, list);
+            DrawImage(t, e, m, w, h, opacity, list);
+            if (!string.IsNullOrEmpty(t.Text[e]) && t.Fonts != null)
+            {
+                DrawText(t, e, m, w, h, opacity, list);
+            }
+        }
+
+        if (t.FirstChild[e] < 0)
+        {
+            return;
+        }
+
+        if (t.Overflow[e] == Overflow.Hidden)
+        {
+            float l = t.Border[e * 4 + Edge.Left], tp = t.Border[e * 4 + Edge.Top];
+            float r = t.Border[e * 4 + Edge.Right], b = t.Border[e * 4 + Edge.Bottom];
+            if (t.OverflowClipBox[e] == OverflowClipBox.ContentBox)
+            {
+                float pw = p >= 0 ? t.RectW[p] : w;
+                l += Resolve(t.Padding[e * 4 + Edge.Left], pw);
+                tp += Resolve(t.Padding[e * 4 + Edge.Top], pw);
+                r += Resolve(t.Padding[e * 4 + Edge.Right], pw);
+                b += Resolve(t.Padding[e * 4 + Edge.Bottom], pw);
+            }
+
+            clip = Intersect(clip, Bounds(m, l, tp, w - l - r, h - tp - b));
+            list.SetClip(clip.X, clip.Y, clip.W, clip.H);
+        }
+
+        for (int c = t.FirstChild[e]; c >= 0; c = t.NextSibling[c])
+        {
+            Visit(t, c, m, opacity, clip, list);
+        }
+
+        if (t.Overflow[e] == Overflow.Hidden)
+        {
+            // back to the clip of the parent for the siblings that follow
+            Clip outer = ClipOf(t, e, list);
+            list.SetClip(outer.X, outer.Y, outer.W, outer.H);
+        }
+    }
+
+    private Clip ClipOf(UiTree t, int e, UiDrawList list)
+    {
+        // recompute the clip of the ancestors (rare: only when leaving an overflow: hidden element)
+        var clip = new Clip { W = -1 };
+        Span<int> chain = stackalloc int[64];
+        int n = 0;
+        for (int a = t.Parent[e]; a >= 0 && n < chain.Length; a = t.Parent[a])
+        {
+            chain[n++] = a;
+        }
+
+        UiAffine m = UiAffine.Scale(Scale);
+        for (int k = n - 1; k >= 0; k--)
+        {
+            int a = chain[k];
+            int p = t.Parent[a];
+            m = m.Translated(p >= 0 ? t.RectX[a] - t.RectX[p] : t.RectX[a], p >= 0 ? t.RectY[a] - t.RectY[p] : t.RectY[a]);
+            if (HasTransform(t, a))
+            {
+                m = m.Then(Local(t, a, t.RectW[a], t.RectH[a]));
+            }
+
+            if (t.Overflow[a] == Overflow.Hidden)
+            {
+                float l = t.Border[a * 4 + Edge.Left], tp = t.Border[a * 4 + Edge.Top];
+                float r = t.Border[a * 4 + Edge.Right], b = t.Border[a * 4 + Edge.Bottom];
+                clip = Intersect(clip, Bounds(m, l, tp, t.RectW[a] - l - r, t.RectH[a] - tp - b));
+            }
+        }
+
+        return clip;
+    }
+
+    private static bool HasTransform(UiTree t, int e) =>
+        t.Rotate[e] != 0 || t.ScaleX[e] != 1 || t.ScaleY[e] != 1 || t.TranslateX[e].Value != 0 || t.TranslateY[e].Value != 0;
+
+    /// <summary>translate, rotate and scale about transform-origin (UI Toolkit order: scale, then rotate, then translate).</summary>
+    private static UiAffine Local(UiTree t, int e, float w, float h)
+    {
+        float ox = Resolve(t.OriginX[e], w), oy = Resolve(t.OriginY[e], h);
+        float tx = Resolve(t.TranslateX[e], w), ty = Resolve(t.TranslateY[e], h);
+        float rad = t.Rotate[e] * (MathF.PI / 180f);
+        float cos = MathF.Cos(rad), sin = MathF.Sin(rad);
+        float sx = t.ScaleX[e], sy = t.ScaleY[e];
+        float a = cos * sx, b = -sin * sy, c = sin * sx, d = cos * sy;
+        // p' = T(o + translate) * R * S * T(-o) * p
+        return new UiAffine(a, b, c, d, ox + tx - (a * ox + b * oy), oy + ty - (c * ox + d * oy));
+    }
+
+    private static float Resolve(Length l, float reference)
+    {
+        float v = l.Resolve(reference);
+        return float.IsNaN(v) ? 0 : v;
+    }
+
+    private Clip Bounds(in UiAffine m, float x, float y, float w, float h)
+    {
+        float x0 = m.X(x, y), y0 = m.Y(x, y);
+        float x1 = m.X(x + w, y), y1 = m.Y(x + w, y);
+        float x2 = m.X(x, y + h), y2 = m.Y(x, y + h);
+        float x3 = m.X(x + w, y + h), y3 = m.Y(x + w, y + h);
+        float minX = MathF.Min(MathF.Min(x0, x1), MathF.Min(x2, x3)), maxX = MathF.Max(MathF.Max(x0, x1), MathF.Max(x2, x3));
+        float minY = MathF.Min(MathF.Min(y0, y1), MathF.Min(y2, y3)), maxY = MathF.Max(MathF.Max(y0, y1), MathF.Max(y2, y3));
+        int ix = (int)MathF.Floor(minX + 0.001f), iy = (int)MathF.Floor(minY + 0.001f);
+        return new Clip { X = ix, Y = iy, W = Math.Max(0, (int)MathF.Ceiling(maxX - 0.001f) - ix), H = Math.Max(0, (int)MathF.Ceiling(maxY - 0.001f) - iy) };
+    }
+
+    private static Clip Intersect(Clip a, Clip b)
+    {
+        if (a.W < 0)
+        {
+            return b;
+        }
+
+        int x0 = Math.Max(a.X, b.X), y0 = Math.Max(a.Y, b.Y);
+        int x1 = Math.Min(a.X + a.W, b.X + b.W), y1 = Math.Min(a.Y + a.H, b.Y + b.H);
+        return new Clip { X = x0, Y = y0, W = Math.Max(0, x1 - x0), H = Math.Max(0, y1 - y0) };
+    }
+
+    private static unsafe void SetTransform(ref UiQuad q, in UiAffine m)
+    {
+        q.M00 = m.A;
+        q.M01 = m.B;
+        q.M10 = m.C;
+        q.M11 = m.D;
+        q.Tx = m.Tx;
+        q.Ty = m.Ty;
+    }
+
+    /// <summary>Corner radii (tl, tr, br, bl) resolved and scaled down so adjacent corners do not overlap (CSS rule).</summary>
+    private static void Radii(UiTree t, int e, float w, float h, Span<float> r)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            r[k] = Math.Max(0, Resolve(t.BorderRadius[e * 4 + k], w));
+        }
+
+        float f = 1;
+        if (r[0] + r[1] > w) f = Math.Min(f, w / (r[0] + r[1]));
+        if (r[3] + r[2] > w) f = Math.Min(f, w / (r[3] + r[2]));
+        if (r[0] + r[3] > h) f = Math.Min(f, h / (r[0] + r[3]));
+        if (r[1] + r[2] > h) f = Math.Min(f, h / (r[1] + r[2]));
+        if (f < 1)
+        {
+            for (int k = 0; k < 4; k++)
+            {
+                r[k] *= f;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ box
+
+    private unsafe void DrawBox(UiTree t, int e, in UiAffine m, float w, float h, float opacity, UiDrawList list)
+    {
+        Color4 bg = t.BackgroundColor[e];
+        int b = e * 4;
+        bool border = (t.Border[b] > 0 && t.BorderColor[b].A > 0) || (t.Border[b + 1] > 0 && t.BorderColor[b + 1].A > 0) ||
+                      (t.Border[b + 2] > 0 && t.BorderColor[b + 2].A > 0) || (t.Border[b + 3] > 0 && t.BorderColor[b + 3].A > 0);
+        if (bg.A <= 0 && !border)
+        {
+            return;
+        }
+
+        ref UiQuad q = ref list.Add(0, true);
+        q.W = w;
+        q.H = h;
+        q.Kind = UiQuadKind.Box;
+        SetTransform(ref q, m);
+        Span<float> r = stackalloc float[4];
+        Radii(t, e, w, h, r);
+        for (int k = 0; k < 4; k++)
+        {
+            q.Radius[k] = r[k];
+            q.Border[k] = t.Border[b + k];
+            q.BorderColor[k] = Pack(t.BorderColor[b + k], opacity);
+        }
+
+        q.Fill = Pack(bg, opacity);
+    }
+
+    // ------------------------------------------------------------------ background image
+
+    private unsafe void DrawImage(UiTree t, int e, in UiAffine m, float w, float h, float opacity, UiDrawList list)
+    {
+        int path = t.BackgroundImage[e];
+        if (path == 0 || Images == null || !Images.TryGet(path, out UiImage img) || img.Width <= 0 || img.Height <= 0)
+        {
+            return;
+        }
+
+        int b = e * 4;
+        float ax = t.Border[b + Edge.Left], ay = t.Border[b + Edge.Top];
+        float aw = w - ax - t.Border[b + Edge.Right], ah = h - ay - t.Border[b + Edge.Bottom];
+        if (aw <= 0 || ah <= 0)
+        {
+            return;
+        }
+
+        uint tint = Pack(t.BackgroundTint[e], opacity);
+        int sl = t.Slice[b + Edge.Left], st = t.Slice[b + Edge.Top], sr = t.Slice[b + Edge.Right], sb = t.Slice[b + Edge.Bottom];
+        if (sl > 0 || st > 0 || sr > 0 || sb > 0)
+        {
+            NineSlice(list, m, img, tint, ax, ay, aw, ah, sl, st, sr, sb, t.SliceScale[e]);
+            return;
+        }
+
+        // size
+        float iw = img.Width, ih = img.Height, dw, dh;
+        BackgroundSize size = t.BackgroundSize[e];
+        if (size.Type == BackgroundSizeType.Cover || size.Type == BackgroundSizeType.Contain)
+        {
+            float s = size.Type == BackgroundSizeType.Cover ? Math.Max(aw / iw, ah / ih) : Math.Min(aw / iw, ah / ih);
+            dw = iw * s;
+            dh = ih * s;
+        }
+        else
+        {
+            bool autoX = size.X.IsAuto, autoY = size.Y.IsAuto;
+            dw = autoX ? float.NaN : Resolve(size.X, aw);
+            dh = autoY ? float.NaN : Resolve(size.Y, ah);
+            if (autoX && autoY)
+            {
+                dw = iw;
+                dh = ih;
+            }
+            else if (autoX)
+            {
+                dw = dh * iw / ih;
+            }
+            else if (autoY)
+            {
+                dh = dw * ih / iw;
+            }
+        }
+
+        if (dw <= 0 || dh <= 0)
+        {
+            return;
+        }
+
+        float dx = ax + Place(t.BackgroundPositionX[e], aw, dw), dy = ay + Place(t.BackgroundPositionY[e], ah, dh);
+        bool tileX = t.BackgroundRepeatX[e] != Repeat.NoRepeat, tileY = t.BackgroundRepeatY[e] != Repeat.NoRepeat;
+        float startX = tileX ? dx - MathF.Ceiling((dx - ax) / dw) * dw : dx;
+        float startY = tileY ? dy - MathF.Ceiling((dy - ay) / dh) * dh : dy;
+        Span<float> r = stackalloc float[4];
+        Radii(t, e, w, h, r);
+        int tiles = 0;
+        for (float y = startY; y < ay + ah && tiles < 256; y += dh)
+        {
+            for (float x = startX; x < ax + aw && tiles < 256; x += dw)
+            {
+                tiles++;
+                // the part of the image inside the padding box
+                float x0 = Math.Max(x, ax), y0 = Math.Max(y, ay), x1 = Math.Min(x + dw, ax + aw), y1 = Math.Min(y + dh, ay + ah);
+                if (x1 > x0 && y1 > y0)
+                {
+                    ref UiQuad q = ref list.Add(img.Texture, false);
+                    q.Kind = UiQuadKind.Image;
+                    q.X = x0;
+                    q.Y = y0;
+                    q.W = x1 - x0;
+                    q.H = y1 - y0;
+                    q.U0 = (x0 - x) / dw;
+                    q.V0 = (y0 - y) / dh;
+                    q.U1 = (x1 - x) / dw;
+                    q.V1 = (y1 - y) / dh;
+                    q.Fill = tint;
+                    SetTransform(ref q, m);
+                    if (!tileX && !tileY)
+                    {
+                        // rounded corners of the inner box when the image fills it
+                        q.Radius[0] = Math.Max(0, r[0] - Math.Max(ax, ay));
+                        q.Radius[1] = Math.Max(0, r[1] - Math.Max(w - ax - aw, ay));
+                        q.Radius[2] = Math.Max(0, r[2] - Math.Max(w - ax - aw, h - ay - ah));
+                        q.Radius[3] = Math.Max(0, r[3] - Math.Max(ax, h - ay - ah));
+                    }
+                }
+
+                if (!tileX)
+                {
+                    break;
+                }
+            }
+
+            if (!tileY)
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>Offset of the image along one axis from background-position (keyword and offset).</summary>
+    private static float Place(BackgroundPosition p, float area, float size)
+    {
+        float off = Resolve(p.Offset, area - size);
+        return p.Keyword switch
+        {
+            BackgroundPositionKeyword.Left or BackgroundPositionKeyword.Top => off,
+            BackgroundPositionKeyword.Right or BackgroundPositionKeyword.Bottom => area - size - off,
+            _ => (area - size) * 0.5f + off,
+        };
+    }
+
+    private static void NineSlice(UiDrawList list, in UiAffine m, UiImage img, uint tint, float ax, float ay, float aw, float ah,
+        int sl, int st, int sr, int sb, float scale)
+    {
+        float dl = sl * scale, dr = sr * scale, dt = st * scale, db = sb * scale;
+        if (dl + dr > aw && dl + dr > 0)
+        {
+            float f = aw / (dl + dr);
+            dl *= f;
+            dr *= f;
+        }
+
+        if (dt + db > ah && dt + db > 0)
+        {
+            float f = ah / (dt + db);
+            dt *= f;
+            db *= f;
+        }
+
+        Span<float> xs = stackalloc float[] { ax, ax + dl, ax + aw - dr, ax + aw };
+        Span<float> ys = stackalloc float[] { ay, ay + dt, ay + ah - db, ay + ah };
+        Span<float> us = stackalloc float[] { 0, (float)sl / img.Width, 1 - (float)sr / img.Width, 1 };
+        Span<float> vs = stackalloc float[] { 0, (float)st / img.Height, 1 - (float)sb / img.Height, 1 };
+        for (int j = 0; j < 3; j++)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                float w = xs[i + 1] - xs[i], h = ys[j + 1] - ys[j];
+                if (w <= 0 || h <= 0)
+                {
+                    continue;
+                }
+
+                ref UiQuad q = ref list.Add(img.Texture, false);
+                q.Kind = UiQuadKind.Image;
+                q.X = xs[i];
+                q.Y = ys[j];
+                q.W = w;
+                q.H = h;
+                q.U0 = us[i];
+                q.U1 = us[i + 1];
+                q.V0 = vs[j];
+                q.V1 = vs[j + 1];
+                q.Fill = tint;
+                SetTransform(ref q, m);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ text
+
+    private unsafe void DrawText(UiTree t, int e, in UiAffine m, float w, float h, float opacity, UiDrawList list)
+    {
+        UiFont font = t.Fonts!.Get(t.FontDefinition[e], t.Font[e]);
+        UiTextStyle st = UiTextStyle.Of(t, e, font);
+        string s = t.Text[e]!;
+        int b = e * 4;
+        int p = t.Parent[e];
+        float pw = p >= 0 ? t.RectW[p] : w;
+        float cx = t.Border[b + Edge.Left] + Resolve(t.Padding[b + Edge.Left], pw);
+        float cy = t.Border[b + Edge.Top] + Resolve(t.Padding[b + Edge.Top], pw);
+        float cw = w - cx - t.Border[b + Edge.Right] - Resolve(t.Padding[b + Edge.Right], pw);
+        float ch = h - cy - t.Border[b + Edge.Bottom] - Resolve(t.Padding[b + Edge.Bottom], pw);
+
+        // wrap against the unsnapped width that layout measured with: the snapped rectangle can be a fraction
+        // of a pixel narrower and would break a line that fit
+        float fitWidth = Math.Max(0, Math.Max(cw, t.LayoutW[e] - (w - cw)));
+        UiText.Break(s, st, st.Wrap ? fitWidth : float.PositiveInfinity, text);
+        float lh = st.LineHeight;
+        bool ellipsis = t.TextOverflow[e] == TextOverflow.Ellipsis;
+        int lines = text.Count;
+        int cutLine = -1;
+        if (ellipsis)
+        {
+            // keep the lines that fit; the last kept one ends with an ellipsis if text was cut
+            int fit = Math.Max(1, (int)MathF.Floor((ch + 0.01f) / lh));
+            if (lines > fit)
+            {
+                lines = fit;
+                cutLine = fit - 1;
+            }
+            else
+            {
+                for (int k = 0; k < lines; k++)
+                {
+                    if (text.Lines[k].Width > fitWidth + 0.01f)
+                    {
+                        cutLine = k;
+                        break;
+                    }
+                }
+
+                if (cutLine >= 0)
+                {
+                    lines = cutLine + 1;
+                }
+            }
+        }
+
+        float blockH = lines * lh;
+        TextAnchor anchor = t.TextAlign[e];
+        int row = (int)anchor / 3, col = (int)anchor % 3;
+        float y0 = row == 0 ? cy : row == 1 ? cy + (ch - blockH) * 0.5f : cy + ch - blockH;
+        float baselineOffset = (lh - (font.Ascent + font.Descent) * st.Size) * 0.5f + font.Ascent * st.Size;
+
+        FontStyle fs = t.FontStyle[e];
+        bool bold = fs is FontStyle.Bold or FontStyle.BoldAndItalic;
+        bool italic = fs is FontStyle.Italic or FontStyle.BoldAndItalic;
+        float pixel = PixelSize(m);
+        float weight = bold ? BoldWeight * st.Size * pixel : 0;
+        uint color = Pack(t.Color[e], opacity);
+        float outlineW = t.OutlineWidth[e] * pixel;
+        uint outline = outlineW > 0 ? Pack(t.OutlineColor[e], opacity) : 0;
+        TextShadow shadow = t.TextShadow[e];
+        bool hasShadow = shadow.X != 0 || shadow.Y != 0 || shadow.Blur != 0;
+        uint shadowColor = hasShadow ? Pack(shadow.CurrentColor ? t.Color[e] : shadow.Color, opacity) : 0;
+
+        for (int pass = hasShadow ? 0 : 1; pass < 2; pass++)
+        {
+            bool isShadow = pass == 0;
+            for (int k = 0; k < lines; k++)
+            {
+                UiTextLine line = text.Lines[k];
+                int end = line.End;
+                float lw = line.Width;
+                bool addEllipsis = k == cutLine;
+                if (addEllipsis)
+                {
+                    end = UiText.FitWithEllipsis(s, line.Start, line.End, st, fitWidth);
+                    lw = UiText.Width(s.AsSpan(line.Start, end - line.Start), st) + UiText.EllipsisWidth(st);
+                }
+
+                float x = col == 0 ? cx : col == 1 ? cx + (cw - lw) * 0.5f : cx + cw - lw;
+                float baseline = y0 + k * lh + baselineOffset;
+                if (isShadow)
+                {
+                    x += shadow.X;
+                    baseline += shadow.Y;
+                }
+
+                UiAffine gm = italic ? m.Then(new UiAffine(1, -ItalicShear, 0, 1, ItalicShear * baseline, 0)) : m;
+                int prev = -1;
+                for (int i = line.Start; i < end; i++)
+                {
+                    char c = s[i];
+                    if (c == '\r')
+                    {
+                        continue;
+                    }
+
+                    int g = font.Glyph(c);
+                    if (prev >= 0 && font.HasKerning)
+                    {
+                        x += font.Kerning(prev, g) * st.Size;
+                    }
+
+                    Glyph(list, font, g, x, baseline, st.Size, gm, isShadow ? shadowColor : color, weight, isShadow ? 0 : outlineW, outline,
+                        isShadow ? shadow.Blur * pixel : 0);
+                    x += (g >= 0 ? font.Advance[g] * st.Size : 0) + st.LetterSpacing + (c == ' ' ? st.WordSpacing : 0);
+                    prev = g;
+                }
+
+                if (addEllipsis)
+                {
+                    if (font.Ellipsis >= 0)
+                    {
+                        Glyph(list, font, font.Ellipsis, x, baseline, st.Size, gm, isShadow ? shadowColor : color, weight, isShadow ? 0 : outlineW, outline, 0);
+                    }
+                    else
+                    {
+                        for (int d = 0; d < 3 && font.Dot >= 0; d++)
+                        {
+                            Glyph(list, font, font.Dot, x, baseline, st.Size, gm, isShadow ? shadowColor : color, weight, isShadow ? 0 : outlineW, outline, 0);
+                            x += font.Advance[font.Dot] * st.Size;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Screen pixels per local unit of a transform.</summary>
+    private static float PixelSize(in UiAffine m) => MathF.Sqrt(MathF.Abs(m.A * m.D - m.B * m.C));
+
+    private static unsafe void Glyph(UiDrawList list, UiFont font, int g, float x, float baseline, float size, in UiAffine m, uint color, float weight,
+        float outlineWidth, uint outline, float soft)
+    {
+        if (g < 0 || !font.Visible[g])
+        {
+            return;
+        }
+
+        ref UiQuad q = ref list.Add(font.Texture, false);
+        q.Kind = UiQuadKind.Glyph;
+        q.X = x + font.PlaneLeft[g] * size;
+        q.Y = baseline + font.PlaneTop[g] * size;
+        q.W = (font.PlaneRight[g] - font.PlaneLeft[g]) * size;
+        q.H = (font.PlaneBottom[g] - font.PlaneTop[g]) * size;
+        q.U0 = font.U0[g];
+        q.V0 = font.V0[g];
+        q.U1 = font.U1[g];
+        q.V1 = font.V1[g];
+        q.Fill = color;
+        q.Radius[0] = weight;
+        q.Aux = outlineWidth;
+        q.BorderColor[0] = outline;
+        q.RangeX = font.DistanceRange / font.AtlasWidth;
+        q.RangeY = font.DistanceRange / font.AtlasHeight;
+        q.Soft = soft;
+        SetTransform(ref q, m);
+    }
+}
