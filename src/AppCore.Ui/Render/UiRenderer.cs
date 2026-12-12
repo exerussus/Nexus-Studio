@@ -73,9 +73,14 @@ public readonly struct UiAffine
 public sealed class UiRenderer
 {
     private const float ItalicShear = 0.2f;
-    private const float BoldWeight = 0.045f;
 
     private readonly UiTextLayout text = new();
+
+    /// <summary>
+    /// Extra stroke weight of simulated bold, share of the font size. 0 by default: UI Toolkit's simulated bold
+    /// (a font without a bold face) only widens the spacing, it does not thicken strokes.
+    /// </summary>
+    public float SyntheticBoldWeight { get; set; }
 
     /// <summary>Framebuffer pixels per layout unit (the panel scale).</summary>
     public float Scale { get; set; } = 1;
@@ -196,8 +201,8 @@ public sealed class UiRenderer
 
         if (t.Overflow[e] == Overflow.Hidden)
         {
-            float l = t.Border[e * 4 + Edge.Left], tp = t.Border[e * 4 + Edge.Top];
-            float r = t.Border[e * 4 + Edge.Right], b = t.Border[e * 4 + Edge.Bottom];
+            float l = UiLayout.Snap(t.Border[e * 4 + Edge.Left]), tp = UiLayout.Snap(t.Border[e * 4 + Edge.Top]);
+            float r = UiLayout.Snap(t.Border[e * 4 + Edge.Right]), b = UiLayout.Snap(t.Border[e * 4 + Edge.Bottom]);
             if (t.OverflowClipBox[e] == OverflowClipBox.ContentBox)
             {
                 float pw = p >= 0 ? t.RectW[p] : w;
@@ -253,8 +258,8 @@ public sealed class UiRenderer
 
             if (t.Overflow[a] == Overflow.Hidden)
             {
-                float l = t.Border[a * 4 + Edge.Left], tp = t.Border[a * 4 + Edge.Top];
-                float r = t.Border[a * 4 + Edge.Right], b = t.Border[a * 4 + Edge.Bottom];
+                float l = UiLayout.Snap(t.Border[a * 4 + Edge.Left]), tp = UiLayout.Snap(t.Border[a * 4 + Edge.Top]);
+                float r = UiLayout.Snap(t.Border[a * 4 + Edge.Right]), b = UiLayout.Snap(t.Border[a * 4 + Edge.Bottom]);
                 clip = Intersect(clip, Bounds(m, l, tp, t.RectW[a] - l - r, t.RectH[a] - tp - b));
             }
         }
@@ -280,7 +285,7 @@ public sealed class UiRenderer
 
     private static float Resolve(Length l, float reference)
     {
-        float v = l.Resolve(reference);
+        float v = UiLayout.Resolve(l, reference);
         return float.IsNaN(v) ? 0 : v;
     }
 
@@ -323,7 +328,8 @@ public sealed class UiRenderer
     {
         for (int k = 0; k < 4; k++)
         {
-            r[k] = Math.Max(0, Resolve(t.BorderRadius[e * 4 + k], w));
+            float v = t.BorderRadius[e * 4 + k].Resolve(w); // radii are not pixel-aligned (UI Toolkit)
+            r[k] = float.IsNaN(v) ? 0 : Math.Max(0, v);
         }
 
         float f = 1;
@@ -346,8 +352,8 @@ public sealed class UiRenderer
     {
         Color4 bg = t.BackgroundColor[e];
         int b = e * 4;
-        bool border = (t.Border[b] > 0 && t.BorderColor[b].A > 0) || (t.Border[b + 1] > 0 && t.BorderColor[b + 1].A > 0) ||
-                      (t.Border[b + 2] > 0 && t.BorderColor[b + 2].A > 0) || (t.Border[b + 3] > 0 && t.BorderColor[b + 3].A > 0);
+        bool border = (UiLayout.Snap(t.Border[b]) > 0 && t.BorderColor[b].A > 0) || (UiLayout.Snap(t.Border[b + 1]) > 0 && t.BorderColor[b + 1].A > 0) ||
+                      (UiLayout.Snap(t.Border[b + 2]) > 0 && t.BorderColor[b + 2].A > 0) || (UiLayout.Snap(t.Border[b + 3]) > 0 && t.BorderColor[b + 3].A > 0);
         if (bg.A <= 0 && !border)
         {
             return;
@@ -363,7 +369,7 @@ public sealed class UiRenderer
         for (int k = 0; k < 4; k++)
         {
             q.Radius[k] = r[k];
-            q.Border[k] = t.Border[b + k];
+            q.Border[k] = UiLayout.Snap(t.Border[b + k]);
             q.BorderColor[k] = Pack(t.BorderColor[b + k], opacity);
         }
 
@@ -381,8 +387,8 @@ public sealed class UiRenderer
         }
 
         int b = e * 4;
-        float ax = t.Border[b + Edge.Left], ay = t.Border[b + Edge.Top];
-        float aw = w - ax - t.Border[b + Edge.Right], ah = h - ay - t.Border[b + Edge.Bottom];
+        float ax = UiLayout.Snap(t.Border[b + Edge.Left]), ay = UiLayout.Snap(t.Border[b + Edge.Top]);
+        float aw = w - ax - UiLayout.Snap(t.Border[b + Edge.Right]), ah = h - ay - UiLayout.Snap(t.Border[b + Edge.Bottom]);
         if (aw <= 0 || ah <= 0)
         {
             return;
@@ -551,10 +557,10 @@ public sealed class UiRenderer
         int b = e * 4;
         int p = t.Parent[e];
         float pw = p >= 0 ? t.RectW[p] : w;
-        float cx = t.Border[b + Edge.Left] + Resolve(t.Padding[b + Edge.Left], pw);
-        float cy = t.Border[b + Edge.Top] + Resolve(t.Padding[b + Edge.Top], pw);
-        float cw = w - cx - t.Border[b + Edge.Right] - Resolve(t.Padding[b + Edge.Right], pw);
-        float ch = h - cy - t.Border[b + Edge.Bottom] - Resolve(t.Padding[b + Edge.Bottom], pw);
+        float cx = UiLayout.Snap(t.Border[b + Edge.Left]) + Resolve(t.Padding[b + Edge.Left], pw);
+        float cy = UiLayout.Snap(t.Border[b + Edge.Top]) + Resolve(t.Padding[b + Edge.Top], pw);
+        float cw = w - cx - UiLayout.Snap(t.Border[b + Edge.Right]) - Resolve(t.Padding[b + Edge.Right], pw);
+        float ch = h - cy - UiLayout.Snap(t.Border[b + Edge.Bottom]) - Resolve(t.Padding[b + Edge.Bottom], pw);
 
         // wrap against the unsnapped width that layout measured with: the snapped rectangle can be a fraction
         // of a pixel narrower and would break a line that fit
@@ -601,7 +607,7 @@ public sealed class UiRenderer
         bool bold = fs is FontStyle.Bold or FontStyle.BoldAndItalic;
         bool italic = fs is FontStyle.Italic or FontStyle.BoldAndItalic;
         float pixel = PixelSize(m);
-        float weight = bold ? BoldWeight * st.Size * pixel : 0;
+        float weight = bold ? SyntheticBoldWeight * st.Size * pixel : 0;
         uint color = Pack(t.Color[e], opacity);
         float outlineW = t.OutlineWidth[e] * pixel;
         uint outline = outlineW > 0 ? Pack(t.OutlineColor[e], opacity) : 0;
@@ -670,7 +676,7 @@ public sealed class UiRenderer
 
                     Glyph(list, font, g, x, baseline, st.Size, gm, isShadow ? shadowColor : color, weight, isShadow ? 0 : outlineW, outline,
                         isShadow ? shadow.Blur * pixel : 0);
-                    x += (g >= 0 ? font.Advance[g] * st.Size : 0) + st.LetterSpacing + (c == ' ' ? st.WordSpacing : 0);
+                    x += (g >= 0 ? font.Advance[g] * st.Size : 0) + st.LetterSpacing + st.BoldSpacing + (c == ' ' ? st.WordSpacing : 0);
                     prev = g;
                 }
 
@@ -731,38 +737,33 @@ public sealed class UiRenderer
         FillRect(list, m, x, y, 1, h, Pack(t.Caret.Color, opacity));
     }
 
-    /// <summary>Thin scroll indicators along the viewport while the content overflows (scroller visibility auto or always).</summary>
+    /// <summary>The thumbs of shown scrollers: a bar inside the scroller, sized by how much of the content is in view.</summary>
     private void DrawScrollBars(UiTree t, int e, float opacity, UiDrawList list, Clip outer)
     {
         ref UiScrollState s = ref t.ScrollViews[t.ControlSlot[e]];
-        int v = s.Viewport;
-        float vw = t.RectW[v], vh = t.RectH[v];
-        bool showY = s.Vertical == UiScrollerVisibility.AlwaysVisible || (s.Vertical == UiScrollerVisibility.Auto && s.MaxY > 0.5f);
-        bool showX = s.Horizontal == UiScrollerVisibility.AlwaysVisible || (s.Horizontal == UiScrollerVisibility.Auto && s.MaxX > 0.5f);
-        if (!showX && !showY)
+        uint color = Pack(new Color4(0.55f, 0.55f, 0.55f, 0.9f), opacity);
+        if (!t.Hidden[s.VScroller] && t.Display[s.VScroller] != Display.None && t.RectH[s.VScroller] > 0)
         {
-            return;
+            list.SetClip(outer.X, outer.Y, outer.W, outer.H);
+            int sc = s.VScroller;
+            float w = t.RectW[sc], h = t.RectH[sc], view = t.RectH[s.Viewport];
+            float len = Math.Clamp(view * h / Math.Max(1, view + s.MaxY), Math.Min(16, h), h);
+            float pos = s.MaxY > 0 ? Math.Clamp(s.Y / s.MaxY, 0, 1) * (h - len) : 0;
+            UiAffine m = UiAffine.Scale(Scale).Then(UiHit.ToRoot(t, sc));
+            float pad = Math.Min(2, w / 4);
+            FillRect(list, m, pad, pos + pad, w - 2 * pad, len - 2 * pad, color, (w - 2 * pad) / 2);
         }
 
-        list.SetClip(outer.X, outer.Y, outer.W, outer.H);
-        UiAffine m = UiHit.ToRoot(t, v);
-        m = UiAffine.Scale(Scale).Then(m);
-        uint color = Pack(new Color4(0.6f, 0.62f, 0.66f, 0.55f), opacity);
-        const float thick = 4, pad = 2;
-        if (showY)
+        if (!t.Hidden[s.HScroller] && t.Display[s.HScroller] != Display.None && t.RectW[s.HScroller] > 0)
         {
-            float total = vh + s.MaxY;
-            float len = Math.Max(16, vh * vh / total);
-            float pos = s.MaxY > 0 ? Math.Clamp(s.Y / s.MaxY, 0, 1) * (vh - len - 2 * pad) : 0;
-            FillRect(list, m, vw - thick - pad, pad + pos, thick, len, color, thick / 2);
-        }
-
-        if (showX)
-        {
-            float total = vw + s.MaxX;
-            float len = Math.Max(16, vw * vw / total);
-            float pos = s.MaxX > 0 ? Math.Clamp(s.X / s.MaxX, 0, 1) * (vw - len - 2 * pad) : 0;
-            FillRect(list, m, pad + pos, vh - thick - pad, len, thick, color, thick / 2);
+            list.SetClip(outer.X, outer.Y, outer.W, outer.H);
+            int sc = s.HScroller;
+            float w = t.RectW[sc], h = t.RectH[sc], view = t.RectW[s.Viewport];
+            float len = Math.Clamp(view * w / Math.Max(1, view + s.MaxX), Math.Min(16, w), w);
+            float pos = s.MaxX > 0 ? Math.Clamp(s.X / s.MaxX, 0, 1) * (w - len) : 0;
+            UiAffine m = UiAffine.Scale(Scale).Then(UiHit.ToRoot(t, sc));
+            float pad = Math.Min(2, h / 4);
+            FillRect(list, m, pos + pad, pad, len - 2 * pad, h - 2 * pad, color, (h - 2 * pad) / 2);
         }
     }
 

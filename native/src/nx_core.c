@@ -47,6 +47,7 @@ static struct {
     SDL_Window* window;
     int width, height;
     bool vsync;
+    bool offscreen;  /* NX_INIT_OFFSCREEN: drawn into a texture of a fixed size, never presented */
     uint32_t wake_event;
     uint64_t t0;
 #if defined(SOKOL_D3D11)
@@ -111,7 +112,29 @@ static bool nx_d3d11_create_views(void) {
     return true;
 }
 
+static bool nx_d3d11_create_offscreen(void) {
+    UINT flags = D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0 };
+    D3D_FEATURE_LEVEL got;
+    HRESULT hr = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, flags, levels, 1, D3D11_SDK_VERSION, &nx.device, &got, &nx.context);
+    if (FAILED(hr)) { SDL_Log("nx: D3D11CreateDevice failed 0x%08lx", (unsigned long)hr); return false; }
+    D3D11_TEXTURE2D_DESC cd = {
+        .Width = (UINT)nx.width, .Height = (UINT)nx.height, .MipLevels = 1, .ArraySize = 1,
+        .Format = DXGI_FORMAT_B8G8R8A8_UNORM, .SampleDesc = { 1, 0 },
+        .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_RENDER_TARGET,
+    };
+    if (FAILED(ID3D11Device_CreateTexture2D(nx.device, &cd, NULL, &nx.color_tex))) return false;
+    if (FAILED(ID3D11Device_CreateRenderTargetView(nx.device, (ID3D11Resource*)nx.color_tex, NULL, &nx.rtv))) return false;
+    D3D11_TEXTURE2D_DESC ds = cd;
+    ds.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    ds.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    if (FAILED(ID3D11Device_CreateTexture2D(nx.device, &ds, NULL, &nx.depth_tex))) return false;
+    if (FAILED(ID3D11Device_CreateDepthStencilView(nx.device, (ID3D11Resource*)nx.depth_tex, NULL, &nx.dsv))) return false;
+    return true;
+}
+
 static bool nx_device_init(void) {
+    if (nx.offscreen) return nx_d3d11_create_offscreen();
     HWND hwnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(nx.window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
     if (!hwnd) { SDL_Log("nx: no HWND"); return false; }
     DXGI_SWAP_CHAIN_DESC sd = {
@@ -133,6 +156,7 @@ static bool nx_device_init(void) {
 }
 
 static void nx_device_resize(void) {
+    if (nx.offscreen) return;
     nx_d3d11_release_views();
     IDXGISwapChain_ResizeBuffers(nx.swapchain, 2, (UINT)nx.width, (UINT)nx.height, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
     nx_d3d11_create_views();
@@ -154,6 +178,7 @@ static sg_swapchain nx_swapchain(void) {
 }
 
 static void nx_present(void) {
+    if (nx.offscreen) return;
     IDXGISwapChain_Present(nx.swapchain, nx.vsync ? 1 : 0, 0);
 }
 
@@ -312,6 +337,7 @@ void nx_free(void* ptr) {
 /* ------------------------------------------------------------------ lifecycle */
 
 static void nx_update_size(void) {
+    if (nx.offscreen) return;
     SDL_GetWindowSizeInPixels(nx.window, &nx.width, &nx.height);
     if (nx.width < 1) nx.width = 1;
     if (nx.height < 1) nx.height = 1;
@@ -349,6 +375,16 @@ int32_t nx_init(const nx_desc* desc) {
 #endif
     int w = desc && desc->width > 0 ? desc->width : 1280;
     int h = desc && desc->height > 0 ? desc->height : 720;
+#if defined(SOKOL_D3D11)
+    if (desc && (desc->flags & NX_INIT_OFFSCREEN)) {
+        /* a hidden window for the event loop; drawing goes into a texture of exactly w x h pixels */
+        nx.offscreen = true;
+        nx.width = w;
+        nx.height = h;
+        flags = SDL_WINDOW_HIDDEN;
+        w = h = 64;
+    }
+#endif
     nx.window = SDL_CreateWindow(desc && desc->title ? desc->title : "Nexus Studio", w, h, flags);
     if (!nx.window) {
         SDL_Log("nx: SDL_CreateWindow failed: %s", SDL_GetError());

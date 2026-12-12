@@ -92,8 +92,8 @@
 .field .unity-toggle__checkmark { width: 22px; height: 22px; border-radius: 6px; background-color: rgb(24, 29, 36); border-color: var(--line); }
 .field:checked .unity-toggle__checkmark { background-color: var(--accent); border-color: var(--accent); border-width: 6px; }
 .field .unity-base-slider__input { height: 28px; }
-.field .unity-base-slider__tracker { top: 12px; background-color: rgb(24, 29, 36); }
-.field .unity-base-slider__dragger { top: 5px; width: 18px; height: 18px; border-radius: 9px; background-color: var(--accent); }
+.field .unity-base-slider__tracker { height: 4px; margin-top: -2px; border-width: 0; border-radius: 2px; background-color: rgb(24, 29, 36); }
+.field .unity-base-slider__dragger { width: 18px; height: 18px; margin-top: -9px; border-width: 0; border-radius: 9px; background-color: var(--accent); }
 .field:active .unity-base-slider__dragger { background-color: rgb(245, 214, 140); }
 
 .list { height: 260px; border-radius: 8px; border-width: 1px; border-color: var(--line); background-color: rgb(24, 29, 36); }
@@ -123,3 +123,7 @@
 .ball--2 { background-color: var(--blue); transition: translate 0.8s ease-out-bounce; }
 .ball--3 { background-color: var(--green); transition: translate 1s ease-out-elastic; }
 .panel--open .ball { translate: 220px 0; }
+
+.unity-scroller--vertical { width: 8px; }
+.unity-scroller--horizontal { height: 8px; }
+.field .unity-toggle__checkmark { border-width: 1px; }

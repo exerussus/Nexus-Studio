@@ -21,6 +21,8 @@ UiStyle.Update(tree, root);          // restyles only what changed
 UiLayout.Run(tree, root, width, height, pixelScale);
 ```
 
+With a pixel scale, layout snaps to the device pixel grid as UI Toolkit does (see [ui-rendering.md](ui-rendering.md#matching-ui-toolkit)); `UiTree.PixelAlignLengths = false` keeps lengths unrounded.
+
 A sheet is parsed once into a compact form: names become integers, values without `var()` are parsed in advance and shorthands are expanded. At runtime the style system compares integers and copies values.
 
 ## Selectors

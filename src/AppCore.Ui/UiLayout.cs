@@ -20,6 +20,7 @@ public static class UiLayout
     public static void Run(UiTree t, int root, float viewportW, float viewportH, float pixelScale = 1)
     {
         t.LayoutGeneration++;
+        snapScale = t.PixelAlignLengths && pixelScale > 0 ? pixelScale : 0;
         float width, height;
         MeasureMode wMode, hMode;
         if (HasDefiniteLength(t, root, true, viewportW))
@@ -57,27 +58,35 @@ public static class UiLayout
         CalculateLayout(t, root, width, height, wMode, hMode, viewportW, viewportH, true);
         t.LayoutX[root] = Margin(t, root, Edge.Left, viewportW) + RelativePosition(t, root, true, viewportW);
         t.LayoutY[root] = Margin(t, root, Edge.Top, viewportW) + RelativePosition(t, root, false, viewportH);
-        Absolute(t, root, 0, 0, pixelScale);
+        Absolute(t, root, 0, 0, 0, 0, pixelScale);
     }
 
-    private static void Absolute(UiTree t, int i, float parentX, float parentY, float scale)
+    /// <summary>
+    /// Absolute rectangles. With a pixel scale they are aligned to device pixels the way Yoga (UI Toolkit's layout engine)
+    /// does it: an element's position is its parent's aligned position plus its own offset rounded on its own, and its size
+    /// is the distance between its rounded absolute edges, so neighbours never overlap or leave gaps.
+    /// </summary>
+    private static void Absolute(UiTree t, int i, double parentX, double parentY, float rectX, float rectY, float scale)
     {
-        float x = parentX + t.LayoutX[i];
-        float y = parentY + t.LayoutY[i];
-        t.AbsX[i] = x;
-        t.AbsY[i] = y;
+        double x = parentX + t.LayoutX[i];
+        double y = parentY + t.LayoutY[i];
+        t.AbsX[i] = (float)x;
+        t.AbsY[i] = (float)y;
         if (scale > 0)
         {
-            float l = MathF.Round(x * scale) / scale, tp = MathF.Round(y * scale) / scale;
-            t.RectX[i] = l;
-            t.RectY[i] = tp;
-            t.RectW[i] = MathF.Round((x + t.LayoutW[i]) * scale) / scale - l;
-            t.RectH[i] = MathF.Round((y + t.LayoutH[i]) * scale) / scale - tp;
+            rectX += Grid(t.LayoutX[i], scale);
+            rectY += Grid(t.LayoutY[i], scale);
+            t.RectX[i] = rectX;
+            t.RectY[i] = rectY;
+            t.RectW[i] = Grid(x + t.LayoutW[i], scale) - Grid(x, scale);
+            t.RectH[i] = Grid(y + t.LayoutH[i], scale) - Grid(y, scale);
         }
         else
         {
-            t.RectX[i] = x;
-            t.RectY[i] = y;
+            rectX = (float)x;
+            rectY = (float)y;
+            t.RectX[i] = rectX;
+            t.RectY[i] = rectY;
             t.RectW[i] = t.LayoutW[i];
             t.RectH[i] = t.LayoutH[i];
         }
@@ -86,9 +95,44 @@ public static class UiLayout
         {
             if (t.Display[c] != Display.None)
             {
-                Absolute(t, c, x, y, scale);
+                Absolute(t, c, x, y, rectX, rectY, scale);
             }
         }
+    }
+
+    /// <summary>A coordinate rounded to the device pixel grid, half up (with Yoga's tolerance of 0.0001 pixel).</summary>
+    private static float Grid(double v, float scale)
+    {
+        double scaled = v * scale;
+        double whole = Math.Floor(scaled);
+        double frac = scaled - whole;
+        if (frac >= 0.5 - 0.0001)
+        {
+            whole += 1;
+        }
+
+        return (float)(whole / scale);
+    }
+
+    // ================================================================== pixel alignment (as UI Toolkit does)
+
+    [ThreadStatic]
+    private static float snapScale;
+
+    /// <summary>Device pixels per layout unit of the last <see cref="Run"/> on this thread (0 = no alignment).</summary>
+    public static float PixelScale => snapScale;
+
+    /// <summary>A length rounded to whole device pixels (half up), as UI Toolkit resolves pixel lengths.</summary>
+    public static float Snap(float v) => snapScale > 0 && !float.IsNaN(v) ? MathF.Floor(v * snapScale + 0.5f) / snapScale : v;
+
+    /// <summary>A measured size rounded up to whole device pixels (text).</summary>
+    public static float Ceil(float v) => snapScale > 0 && !float.IsNaN(v) ? MathF.Ceiling(v * snapScale - 0.01f) / snapScale : v;
+
+    /// <summary>Resolves a length; pixel lengths are aligned to device pixels.</summary>
+    public static float Resolve(Length l, float reference)
+    {
+        float v = l.Resolve(reference);
+        return l.Unit == Unit.Px ? Snap(v) : v;
     }
 
     // ================================================================== style helpers
@@ -137,18 +181,18 @@ public static class UiLayout
 
     private static float Margin(UiTree t, int i, int edge, float ownerWidth)
     {
-        float v = t.Margin[i * 4 + edge].Resolve(ownerWidth);
+        float v = Resolve(t.Margin[i * 4 + edge], ownerWidth);
         return float.IsNaN(v) ? 0 : v;
     }
 
     private static float Padding(UiTree t, int i, int edge, float ownerWidth)
     {
-        float v = t.Padding[i * 4 + edge].Resolve(ownerWidth);
+        float v = Resolve(t.Padding[i * 4 + edge], ownerWidth);
         v = float.IsNaN(v) || v < 0 ? 0 : v;
         return t.UseSafeArea[i] ? v + t.SafeArea[edge] : v;
     }
 
-    private static float Border(UiTree t, int i, int edge) => Math.Max(0, t.Border[i * 4 + edge]);
+    private static float Border(UiTree t, int i, int edge) => Math.Max(0, Snap(t.Border[i * 4 + edge]));
 
     private static float PaddingBorder(UiTree t, int i, int edge, float ownerWidth) => Padding(t, i, edge, ownerWidth) + Border(t, i, edge);
 
@@ -225,11 +269,11 @@ public static class UiLayout
         Length start = t.Inset[i * 4 + (row ? Edge.Left : Edge.Top)];
         if (!start.IsAuto)
         {
-            float v = start.Resolve(axisSize);
+            float v = Resolve(start, axisSize);
             return float.IsNaN(v) ? 0 : v;
         }
 
-        float e = t.Inset[i * 4 + (row ? Edge.Right : Edge.Bottom)].Resolve(axisSize);
+        float e = Resolve(t.Inset[i * 4 + (row ? Edge.Right : Edge.Bottom)], axisSize);
         return float.IsNaN(e) ? 0 : -e;
     }
 
@@ -237,7 +281,7 @@ public static class UiLayout
 
     private static float InsetValue(UiTree t, int i, int edge, float axisSize)
     {
-        float v = t.Inset[i * 4 + edge].Resolve(axisSize);
+        float v = Resolve(t.Inset[i * 4 + edge], axisSize);
         return float.IsNaN(v) ? 0 : v;
     }
 

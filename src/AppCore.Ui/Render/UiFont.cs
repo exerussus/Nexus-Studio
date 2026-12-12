@@ -14,7 +14,12 @@ public sealed class UiFont
 
     private readonly short[] fast = new short[FastRange];
     private readonly Dictionary<int, short> slow = new();
-    private readonly Dictionary<long, float> kerning = new();
+    // pair kerning: open addressing over (first << 16 | second), linear probing, -1 = empty slot
+    private int[] kernKeys = Array.Empty<int>();
+    private float[] kernValues = Array.Empty<float>();
+    private int kernMask;
+    private int kernShift;
+    private int kernCount;
 
     public float[] Advance = Array.Empty<float>();
     public float[] PlaneLeft = Array.Empty<float>(), PlaneTop = Array.Empty<float>(), PlaneRight = Array.Empty<float>(), PlaneBottom = Array.Empty<float>();
@@ -36,7 +41,7 @@ public sealed class UiFont
     public int Fallback { get; private set; } = -1;
     public int Ellipsis { get; private set; } = -1;
     public int Dot { get; private set; } = -1;
-    public bool HasKerning => kerning.Count > 0;
+    public bool HasKerning => kernCount > 0;
 
     public UiFont(string name)
     {
@@ -100,17 +105,21 @@ public sealed class UiFont
             i++;
         }
 
-        if (doc.RootElement.TryGetProperty("kerning", out JsonElement kern))
+        if (doc.RootElement.TryGetProperty("kerning", out JsonElement kern) && kern.ValueKind == JsonValueKind.Array)
         {
+            var pairs = new List<(int Key, float Value)>(kern.GetArrayLength());
             foreach (JsonElement k in kern.EnumerateArray())
             {
-                int a = f.Glyph(k.GetProperty("unicode1").GetInt32());
-                int b = f.Glyph(k.GetProperty("unicode2").GetInt32());
-                if (a >= 0 && b >= 0)
+                int a = f.Find(k.GetProperty("unicode1").GetInt32());
+                int b = f.Find(k.GetProperty("unicode2").GetInt32());
+                float v = k.GetProperty("advance").GetSingle();
+                if (a >= 0 && b >= 0 && a < 0x8000 && b < 0x10000 && v != 0)
                 {
-                    f.kerning[((long)a << 32) | (uint)b] = k.GetProperty("advance").GetSingle();
+                    pairs.Add(((a << 16) | b, v));
                 }
             }
+
+            f.SetKerning(pairs);
         }
 
         f.Fallback = f.Find('?');
@@ -176,7 +185,62 @@ public sealed class UiFont
         return g >= 0 ? g : Fallback;
     }
 
-    public float Kerning(int a, int b) => kerning.Count > 0 && a >= 0 && b >= 0 && kerning.TryGetValue(((long)a << 32) | (uint)b, out float k) ? k : 0;
+    /// <summary>Pair kerning in em between glyph indices a and b (0 when none).</summary>
+    public float Kerning(int a, int b)
+    {
+        if (kernCount == 0 || (uint)a >= 0x8000 || (uint)b >= 0x10000)
+        {
+            return 0;
+        }
+
+        int key = (a << 16) | b;
+        int[] keys = kernKeys;
+        for (int i = (int)(((uint)key * 0x9E3779B1u) >> kernShift); ; i = (i + 1) & kernMask)
+        {
+            int k = keys[i];
+            if (k == key)
+            {
+                return kernValues[i];
+            }
+
+            if (k < 0)
+            {
+                return 0;
+            }
+        }
+    }
+
+    private void SetKerning(List<(int Key, float Value)> pairs)
+    {
+        int size = 16;
+        while (size < pairs.Count * 2)
+        {
+            size <<= 1;
+        }
+
+        kernKeys = new int[size];
+        kernValues = new float[size];
+        Array.Fill(kernKeys, -1);
+        kernMask = size - 1;
+        kernShift = 32 - System.Numerics.BitOperations.Log2((uint)size);
+        kernCount = 0;
+        foreach ((int key, float value) in pairs)
+        {
+            int i = (int)(((uint)key * 0x9E3779B1u) >> kernShift);
+            while (kernKeys[i] >= 0 && kernKeys[i] != key)
+            {
+                i = (i + 1) & kernMask;
+            }
+
+            if (kernKeys[i] < 0)
+            {
+                kernCount++;
+            }
+
+            kernKeys[i] = key;
+            kernValues[i] = value;
+        }
+    }
 }
 
 /// <summary>The fonts a tree uses: by -unity-font-definition / -unity-font name, with a default.</summary>

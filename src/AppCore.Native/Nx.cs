@@ -37,6 +37,8 @@ public static class NxInit
 {
     /// <summary>Android: keep the app thread running while paused (SDL blocks it by default).</summary>
     public const uint RunWhilePaused = 1;
+    /// <summary>Windows (D3D11): draw into a texture of exactly Width x Height pixels, no visible window (snapshots).</summary>
+    public const uint Offscreen = 2;
 }
 
 /// <summary>Graphics backends (mirror of NX_BACKEND_*).</summary>

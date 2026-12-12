@@ -46,6 +46,8 @@ static void Create(UiTree t, in UxmlElementInfo info, out int element, out int c
 
 An unregistered type is created as a plain element with that type name (so type selectors still match) and reported once in the warnings.
 
+To lay out screens of another code base without its controls, register stand-ins: `registry.RegisterStandIn("Game.Ui.Icon=icon")` creates a plain element with the class `icon`, picking ignored; `"Game.Ui.Portrait=portrait/portrait__letter"` also adds an empty label child with the class `portrait__letter`. `UiElementRegistry.StandIn(classes, labelClass)` returns the same factory.
+
 ## Packs
 
 A build ships a pack instead of the text files: compiled sheets and documents in one binary file. Reading a pack copies tables and maps names; nothing is parsed.

@@ -82,6 +82,8 @@ public unsafe struct UiTextFieldState
 public struct UiScrollState
 {
     public int Root, Viewport, Content;
+    /// <summary>Scroller elements (they take room while shown, as in UI Toolkit).</summary>
+    public int VScroller, HScroller;
     public UiScrollMode Mode;
     public UiScrollerVisibility Vertical, Horizontal;
     public UiTouchScroll Touch;
@@ -312,13 +314,21 @@ public static partial class UiControls
     private static void PlaceDragger(UiTree t, ref UiSliderState s)
     {
         float r = SliderRatio(s);
+        float x = 0, y = 0;
         if (s.Vertical)
         {
-            t.SetOffset(s.Dragger, 0, r * Math.Max(0, t.LayoutH[s.DragContainer] - t.LayoutH[s.Dragger]));
+            y = r * Math.Max(0, t.LayoutH[s.DragContainer] - t.LayoutH[s.Dragger]);
         }
         else
         {
-            t.SetOffset(s.Dragger, r * Math.Max(0, t.LayoutW[s.DragContainer] - t.LayoutW[s.Dragger]), 0);
+            x = r * Math.Max(0, t.LayoutW[s.DragContainer] - t.LayoutW[s.Dragger]);
+        }
+
+        t.SetOffset(s.Dragger, x, y);
+        int border = t.PrevSibling[s.Dragger]; // the dragger border follows the dragger, as in UI Toolkit
+        if (border >= 0)
+        {
+            t.SetOffset(border, x, y);
         }
     }
 
@@ -476,11 +486,15 @@ public static partial class UiControls
         content = Part(t, root, viewport, "unity-content-container", PickingMode.Position, "unity-scroll-view__content-container",
             "unity-scroll-view__content-container" + variant);
         t.ControlOwner[content] = -1; // what the app puts inside is not part of the control
+        int vs = Part(t, root, both, null, PickingMode.Position, "unity-scroller", "unity-scroller--vertical", "unity-scroll-view__vertical-scroller");
+        int hs = Part(t, root, root, null, PickingMode.Position, "unity-scroller", "unity-scroller--horizontal", "unity-scroll-view__horizontal-scroller");
+        ShowScroller(t, vs, false);
+        ShowScroller(t, hs, false);
 
         int slot = t.AddSlot(ref t.ScrollViews, ref t.ScrollViewCount);
         t.ScrollViews[slot] = new UiScrollState
         {
-            Root = root, Viewport = viewport, Content = content, Mode = mode,
+            Root = root, Viewport = viewport, Content = content, Mode = mode, VScroller = vs, HScroller = hs,
             Elasticity = 0.1f, Deceleration = 0.135f, WheelSize = 18, Touch = UiTouchScroll.Clamped,
             Vertical = UiScrollerVisibility.Auto, Horizontal = UiScrollerVisibility.Auto,
         };
@@ -503,6 +517,19 @@ public static partial class UiControls
         ApplyScroll(t, ref s);
     }
 
+    /// <summary>Shown scrollers are laid out with their styled size; hidden ones take no room.</summary>
+    private static bool ShowScroller(UiTree t, int scroller, bool show)
+    {
+        if (t.Hidden[scroller] == !show)
+        {
+            return false;
+        }
+
+        t.SetHidden(scroller, !show);
+        t.SetFixedSize(scroller, show ? float.NaN : 0, show ? float.NaN : 0);
+        return true;
+    }
+
     internal static void ApplyScroll(UiTree t, ref UiScrollState s) => t.SetOffset(s.Content, -MathF.Round(s.X * 64) / 64, -MathF.Round(s.Y * 64) / 64);
 
     // ------------------------------------------------------------------ after layout
@@ -516,6 +543,7 @@ public static partial class UiControls
     public static bool AfterLayout(UiTree t)
     {
         bool changed = t.Changed;
+        bool relayout = false;
         for (int i = 0; i < t.SliderCount; i++)
         {
             ref UiSliderState s = ref t.Sliders[i];
@@ -536,6 +564,11 @@ public static partial class UiControls
             int v = s.Viewport, c = s.Content;
             s.MaxX = ScrollsX(s) ? Math.Max(0, t.LayoutW[c] + Margins(t, c, true) - InnerW(t, v)) : 0;
             s.MaxY = ScrollsY(s) ? Math.Max(0, t.LayoutH[c] + Margins(t, c, false) - InnerH(t, v)) : 0;
+            // scrollers as UI Toolkit shows them: always, never, or while the content does not fit
+            bool showV = ScrollsY(s) && (s.Vertical == UiScrollerVisibility.AlwaysVisible || (s.Vertical == UiScrollerVisibility.Auto && s.MaxY > 0.5f));
+            bool showH = ScrollsX(s) && (s.Horizontal == UiScrollerVisibility.AlwaysVisible || (s.Horizontal == UiScrollerVisibility.Auto && s.MaxX > 0.5f));
+            relayout |= ShowScroller(t, s.VScroller, showV);
+            relayout |= ShowScroller(t, s.HScroller, showH);
             if (!s.Moving && s.Touch != UiTouchScroll.Unrestricted)
             {
                 s.X = Math.Clamp(s.X, 0, s.MaxX);
@@ -565,7 +598,8 @@ public static partial class UiControls
                 }
                 else if (x - s.Scroll < 0)
                 {
-                    s.Scroll = x;
+                    UiTextGeometry.ContentBox(t, s.TextElement, out float cx, out _, out _, out _);
+                    s.Scroll = Math.Max(0, x - cx); // the text start stays where its padding puts it
                 }
             }
 
@@ -577,8 +611,8 @@ public static partial class UiControls
         }
 
         // placement after layout is part of the frame being drawn, not a new change
-        t.Changed = changed;
-        return ListsNeedRows(t);
+        t.Changed = changed || relayout;
+        return relayout || ListsNeedRows(t);
     }
 
     private static float Margins(UiTree t, int e, bool horizontal)
@@ -601,8 +635,8 @@ public static partial class UiControls
     internal static float Inset(UiTree t, int e, int edge)
     {
         float pw = t.Parent[e] >= 0 ? t.LayoutW[t.Parent[e]] : t.LayoutW[e];
-        float p = t.Padding[e * 4 + edge].Resolve(pw);
-        return t.Border[e * 4 + edge] + (float.IsNaN(p) ? 0 : p);
+        float p = UiLayout.Resolve(t.Padding[e * 4 + edge], pw);
+        return UiLayout.Snap(t.Border[e * 4 + edge]) + (float.IsNaN(p) ? 0 : p);
     }
 
     // ------------------------------------------------------------------ UXML

@@ -18,15 +18,15 @@ public static class UiTextGeometry
         int p = t.Parent[e];
         float w = t.RectW[e], h = t.RectH[e];
         float pw = p >= 0 ? t.RectW[p] : w;
-        cx = t.Border[b + Edge.Left] + R(t.Padding[b + Edge.Left], pw);
-        cy = t.Border[b + Edge.Top] + R(t.Padding[b + Edge.Top], pw);
-        cw = w - cx - t.Border[b + Edge.Right] - R(t.Padding[b + Edge.Right], pw);
-        ch = h - cy - t.Border[b + Edge.Bottom] - R(t.Padding[b + Edge.Bottom], pw);
+        cx = UiLayout.Snap(t.Border[b + Edge.Left]) + R(t.Padding[b + Edge.Left], pw);
+        cy = UiLayout.Snap(t.Border[b + Edge.Top]) + R(t.Padding[b + Edge.Top], pw);
+        cw = w - cx - UiLayout.Snap(t.Border[b + Edge.Right]) - R(t.Padding[b + Edge.Right], pw);
+        ch = h - cy - UiLayout.Snap(t.Border[b + Edge.Bottom]) - R(t.Padding[b + Edge.Bottom], pw);
     }
 
     private static float R(Length l, float reference)
     {
-        float v = l.Resolve(reference);
+        float v = UiLayout.Resolve(l, reference);
         return float.IsNaN(v) ? 0 : v;
     }
 
@@ -70,7 +70,7 @@ public static class UiTextGeometry
             return 0;
         }
 
-        return UiText.Width(text.Slice(start, index - start), st, false) + st.LetterSpacing;
+        return UiText.Width(text.Slice(start, index - start), st, false) + st.LetterSpacing + st.BoldSpacing;
     }
 
     /// <summary>Line that holds the caret position <paramref name="index"/>.</summary>

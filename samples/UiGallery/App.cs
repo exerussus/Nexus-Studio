@@ -10,19 +10,19 @@ using NexusStudio.AppCore.Ui;
 
 namespace NexusStudio.UiGallery;
 
-/// <summary>Assets shipped with the app (next to the executable, or APK assets) by project path.</summary>
-internal sealed class NxAssetSource : IUiAssetSource
+/// <summary>Assets shipped with the app (next to the executable, or APK assets), or of a folder, by project path.</summary>
+internal sealed class NxAssetSource(string dir = "") : IUiAssetSource
 {
     public bool TryReadText(string path, out string text)
     {
-        byte[]? bytes = NxUtil.LoadFile(path);
+        byte[]? bytes = PreviewFiles.Read(dir, path);
         text = bytes == null ? string.Empty : Encoding.UTF8.GetString(bytes);
         return bytes != null;
     }
 }
 
 /// <summary>Background images: loaded and uploaded on first use, then cached by path.</summary>
-internal sealed unsafe class NxImages : IUiImages
+internal sealed unsafe class NxImages(string dir = "") : IUiImages
 {
     private readonly Dictionary<int, UiImage> cache = new();
 
@@ -34,7 +34,7 @@ internal sealed unsafe class NxImages : IUiImages
         }
 
         image = default;
-        byte[]? bytes = NxUtil.LoadFile(UiPaths.Normalize(UiNames.Get(path)));
+        byte[]? bytes = PreviewFiles.Read(dir, UiPaths.Normalize(UiNames.Get(path)));
         if (bytes != null)
         {
             int w, h;
@@ -60,6 +60,7 @@ internal sealed unsafe class NxImages : IUiImages
 /// Measurement: NX_MODE=ondemand|continuous|limited, NX_FRAMES=n (frames, then quit) or NX_SECONDS=s
 /// (wall time, then quit), NX_CAPTURE=file.bmp (last frame), NX_VSYNC=0, NX_HOVER=x,y, NX_OVERLAY=1,
 /// NX_SCROLL=y (page scroll in layout units), NX_TYPE=text (typed into the name field).
+/// NX_PREVIEW=folder shows a screen of another project instead (see <see cref="Preview"/>).
 /// </summary>
 internal struct GalleryApp : IApp
 {
@@ -81,6 +82,7 @@ internal struct GalleryApp : IApp
     private static readonly int[] Scores = new int[10000];
     private static readonly int OnClass = UiNames.Intern("btn--on");
     private static EventReader clicks, changes, texts, submits;
+    private static Preview? preview;
     private static readonly char[] Line = new char[256];
 
     public static int Run()
@@ -139,20 +141,37 @@ internal struct GalleryApp : IApp
         }
 
         font = f;
-        var assets = new UiAssets(new NxAssetSource());
-        UxmlAsset? doc = assets.LoadUxml("Assets/Ui/Gallery.uxml");
+        preview = Preview.Load(Environment.GetEnvironmentVariable("NX_PREVIEW") ?? "");
+        string dir = preview?.Dir ?? "";
+        string screen = preview?.Screen ?? "Assets/Ui/Gallery.uxml";
+        var assets = new UiAssets(new NxAssetSource(dir));
+        UxmlAsset? doc = assets.LoadUxml(screen);
         if (doc == null)
         {
-            NxUtil.Log("uigallery: Assets/Ui/Gallery.uxml not found");
+            NxUtil.Log("uigallery: " + screen + " not found");
             Nx.Shutdown();
             return 4;
         }
 
         tree = new UiTree(1024) { Fonts = new UiFontSet(font) };
         int root = tree.Create();
-        tree.AddStyleSheet(root, UiTheme.Default);
+        UiStyleSheet? theme = preview?.Theme != null ? assets.LoadSheet(preview.Theme) : UiTheme.Default;
+        if (theme != null)
+        {
+            tree.AddStyleSheet(root, theme);
+        }
+        else
+        {
+            NxUtil.Log("uigallery: theme not found: " + preview?.Theme);
+        }
+
+        if (preview != null)
+        {
+            tree.TypeName[root] = UiNames.Intern("UIDocumentRootElement");
+        }
+
         var warnings = new List<string>();
-        Uxml.CloneTree(tree, root, doc, assets, UiElementRegistry.CreateDefault(), warnings);
+        Uxml.CloneTree(tree, root, doc, assets, preview?.Registry ?? UiElementRegistry.CreateDefault(), warnings);
         foreach (string w in warnings)
         {
             NxUtil.Log("uigallery: " + w);
@@ -166,9 +185,42 @@ internal struct GalleryApp : IApp
             }
         }
 
-        surface = new UiSurface(tree, root);
-        surface.Renderer.Images = new NxImages();
+        surface = new UiSurface(tree, root) { ReferenceWidth = preview?.ReferenceWidth ?? 0 };
+        surface.Renderer.Images = new NxImages(dir);
+        if (preview == null)
+        {
+            surface.Renderer.SyntheticBoldWeight = 0.045f; // the gallery thickens simulated bold (UI Toolkit only widens it)
+        }
+
         AppLoop.AddSurface(surface);
+        if (preview == null)
+        {
+            SetUpGallery(root);
+        }
+
+        double seconds = EnvInt("NX_SECONDS", 0);
+        if (seconds > 0)
+        {
+            quitAt = start + seconds;
+            AppFrame.WakeAt(quitAt);
+        }
+
+        PrepareFromEnv();
+        double cpu0 = Environment.CpuUsage.TotalTime.TotalMilliseconds;
+        double wall0 = Clock.Elapsed.TotalSeconds;
+        var app = new GalleryApp();
+        AppLoop.Run(ref app, new Vector4(0.086f, 0.102f, 0.125f, 1));
+        if (maxFrames > 0 || seconds > 0)
+        {
+            long alloc = allocAfterWarmup < 0 ? -1 : GC.GetAllocatedBytesForCurrentThread() - allocAfterWarmup;
+            Report(Clock.Elapsed.TotalSeconds - wall0, Environment.CpuUsage.TotalTime.TotalMilliseconds - cpu0, alloc);
+        }
+
+        return 0;
+    }
+
+    private static void SetUpGallery(int root)
+    {
         modeOnDemand = tree.FindByName(root, "mode-ondemand");
         modeContinuous = tree.FindByName(root, "mode-continuous");
         modeLimited = tree.FindByName(root, "mode-limited");
@@ -215,25 +267,6 @@ internal struct GalleryApp : IApp
                                 surface.Scale.ToString("0.##", CultureInfo.InvariantCulture));
         }
 
-        double seconds = EnvInt("NX_SECONDS", 0);
-        if (seconds > 0)
-        {
-            quitAt = start + seconds;
-            AppFrame.WakeAt(quitAt);
-        }
-
-        PrepareFromEnv();
-        double cpu0 = Environment.CpuUsage.TotalTime.TotalMilliseconds;
-        double wall0 = Clock.Elapsed.TotalSeconds;
-        var app = new GalleryApp();
-        AppLoop.Run(ref app, new Vector4(0.086f, 0.102f, 0.125f, 1));
-        if (maxFrames > 0 || seconds > 0)
-        {
-            long alloc = allocAfterWarmup < 0 ? -1 : GC.GetAllocatedBytesForCurrentThread() - allocAfterWarmup;
-            Report(Clock.Elapsed.TotalSeconds - wall0, Environment.CpuUsage.TotalTime.TotalMilliseconds - cpu0, alloc);
-        }
-
-        return 0;
     }
 
     // ------------------------------------------------------------------ IApp
@@ -271,7 +304,7 @@ internal struct GalleryApp : IApp
 
         foreach (ref readonly UiClick c in Events<UiClick>.Read(clicks))
         {
-            if (c.Tree == tree.TreeId && tree.IsAlive(c.Element))
+            if (preview == null && c.Tree == tree.TreeId && tree.IsAlive(c.Element))
             {
                 Click(c.Element.Index);
             }
@@ -282,7 +315,7 @@ internal struct GalleryApp : IApp
         show |= Events<UiSubmit>.Read(submits).Count > 0;
         foreach (ref readonly UiItemClicked c in Events<UiItemClicked>.Read(rowClicks))
         {
-            if (c.Is(tree, big))
+            if (preview == null && c.Is(tree, big))
             {
                 Span<char> b = Line;
                 int n = Put(b, 0, "Selected: row ");
@@ -293,7 +326,7 @@ internal struct GalleryApp : IApp
                 tree.SetTextChars(chosen, b.Slice(0, n + w));
             }
         }
-        if (show)
+        if (show && preview == null)
         {
             ShowValues();
         }
@@ -392,6 +425,11 @@ internal struct GalleryApp : IApp
 
     private static void ShowMode()
     {
+        if (preview != null)
+        {
+            return;
+        }
+
         FrameMode m = AppFrame.Policy.Mode;
         tree.EnableClass(modeOnDemand, OnClass, m == FrameMode.OnDemand);
         tree.EnableClass(modeContinuous, OnClass, m == FrameMode.Continuous);

@@ -38,8 +38,13 @@ public readonly struct UiTextStyle
     public readonly float WordSpacing;
     public readonly float ParagraphSpacing;
     public readonly bool Wrap;
+    /// <summary>Extra advance per character of simulated bold (0 for regular text).</summary>
+    public readonly float BoldSpacing;
 
-    public UiTextStyle(UiFont font, float size, float letterSpacing, float wordSpacing, float paragraphSpacing, bool wrap)
+    /// <summary>Simulated bold widens every gap between characters by this share of the font size (as UI Toolkit's text does).</summary>
+    public const float BoldAdvance = 0.07f;
+
+    public UiTextStyle(UiFont font, float size, float letterSpacing, float wordSpacing, float paragraphSpacing, bool wrap, bool bold = false)
     {
         Font = font;
         Size = size;
@@ -47,15 +52,16 @@ public readonly struct UiTextStyle
         WordSpacing = wordSpacing;
         ParagraphSpacing = paragraphSpacing;
         Wrap = wrap;
+        BoldSpacing = bold ? BoldAdvance * size : 0;
     }
 
     public float LineHeight => Font.LineHeight * Size;
 
     public static UiTextStyle Of(UiTree t, int e, UiFont font) => new(font, t.FontSize[e], t.LetterSpacing[e], t.WordSpacing[e], t.ParagraphSpacing[e],
-        t.WhiteSpace[e] is WhiteSpace.Normal or WhiteSpace.PreWrap);
+        t.WhiteSpace[e] is WhiteSpace.Normal or WhiteSpace.PreWrap, t.FontStyle[e] is FontStyle.Bold or FontStyle.BoldAndItalic);
 }
 
-/// <summary>Text layout: line breaking at spaces (and inside words that do not fit), measuring, ellipsis.</summary>
+/// <summary>Text layout: line breaking at spaces (a word longer than the line overflows it), measuring, ellipsis.</summary>
 public static class UiText
 {
     [ThreadStatic]
@@ -91,9 +97,10 @@ public static class UiText
 
             int g = st.Font.Glyph(c);
             float adv = Advance(st, g, prev, c);
-            if (wrap && c != ' ' && i > lineStart && x + adv > maxWidth + 0.01f)
+            // lines break at spaces only: a word longer than the line overflows it (as in UI Toolkit)
+            if (wrap && c != ' ' && lastBreak > lineStart && x + adv - st.LetterSpacing - st.BoldSpacing > maxWidth + 0.01f)
             {
-                int cut = lastBreak > lineStart ? lastBreak : i;
+                int cut = lastBreak;
                 layout.Add(lineStart, cut, Width(text.Slice(lineStart, cut - lineStart), st));
                 lineStart = cut;
                 lastBreak = -1;
@@ -118,7 +125,7 @@ public static class UiText
     private static float Advance(in UiTextStyle st, int g, int prev, char c)
     {
         float a = g >= 0 ? st.Font.Advance[g] * st.Size : 0;
-        a += st.LetterSpacing;
+        a += st.LetterSpacing + st.BoldSpacing;
         if (c == ' ')
         {
             a += st.WordSpacing;
@@ -154,8 +161,8 @@ public static class UiText
             prev = g;
         }
 
-        // the last glyph's letter spacing is not part of the visible width
-        return run.Length > 0 ? w - st.LetterSpacing : 0;
+        // the last glyph's letter spacing (and bold spacing: it widens the gaps between characters) is not part of the width
+        return run.Length > 0 ? w - st.LetterSpacing - st.BoldSpacing : 0;
     }
 
     /// <summary>Width of the ellipsis that replaces cut text.</summary>
@@ -172,7 +179,7 @@ public static class UiText
         {
             int g = st.Font.Glyph(text[i]);
             float adv = Advance(st, g, prev, text[i]);
-            if (x + adv - st.LetterSpacing > room + 0.01f)
+            if (x + adv - st.LetterSpacing - st.BoldSpacing > room + 0.01f)
             {
                 return i;
             }
@@ -182,6 +189,12 @@ public static class UiText
         }
 
         return end;
+    }
+
+    private static bool InTextInput(UiTree t, int e)
+    {
+        int owner = t.ControlOwner[e];
+        return owner >= 0 && t.Control[owner] == UiControl.TextField;
     }
 
     /// <summary>Measure function for text elements: plug into <see cref="UiTree.Measure"/>.</summary>
@@ -199,18 +212,25 @@ public static class UiText
         UiTextStyle st = UiTextStyle.Of(t, e, fonts.Get(t.FontDefinition[e], t.Font[e]));
         UiTextLayout layout = scratch ??= new UiTextLayout();
         float max = widthMode == MeasureMode.Undefined || float.IsNaN(width) ? float.PositiveInfinity : width;
-        Break(t.TextOf(e), st, max, layout);
+        ReadOnlySpan<char> text = t.TextOf(e);
+        Break(text, st, max, layout);
+        float w = UiLayout.Ceil(layout.Width), h = UiLayout.Ceil(layout.Height);
+        if (text.Length == 0 && !InTextInput(t, e))
+        {
+            w = h = 0; // an empty label takes no room (UI Toolkit); a text input keeps its line
+        }
+
         measuredWidth = widthMode switch
         {
             MeasureMode.Exactly => width,
-            MeasureMode.AtMost => Math.Min(layout.Width, width),
-            _ => layout.Width,
+            MeasureMode.AtMost => Math.Min(w, width),
+            _ => w,
         };
         measuredHeight = heightMode switch
         {
             MeasureMode.Exactly => height,
-            MeasureMode.AtMost => Math.Min(layout.Height, height),
-            _ => layout.Height,
+            MeasureMode.AtMost => Math.Min(h, height),
+            _ => h,
         };
     }
 }

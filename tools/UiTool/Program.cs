@@ -9,6 +9,7 @@ namespace NexusStudio.UiTool;
 /// nexus-ui: checks and packs UI assets of a project.
 ///   nexus-ui check &lt;project&gt; [--verbose]          compile every .uxml, .uss and .tss under Assets and report problems
 ///   nexus-ui pack &lt;project&gt; &lt;out&gt; [entry.uxml...]  compile the entries and everything they use (all when none given) into a pack
+///   nexus-ui kern &lt;font.ttf&gt; &lt;atlas.json&gt;          write the font's pair kerning (GPOS and kern table) into an msdf-atlas-gen JSON
 /// Exit codes: 0 ok, 1 errors in the assets, 2 bad arguments.
 /// </summary>
 internal static class Program
@@ -25,8 +26,14 @@ internal static class Program
             return Pack(args[1], args[2], args[3..]);
         }
 
+        if (args.Length == 3 && args[0] == "kern")
+        {
+            return FontKerning.Run(args[1], args[2]);
+        }
+
         Console.Error.WriteLine("usage: nexus-ui check <project> [--verbose]");
         Console.Error.WriteLine("       nexus-ui pack <project> <out.uipack> [Assets/entry.uxml ...]");
+        Console.Error.WriteLine("       nexus-ui kern <font.ttf> <atlas.json>");
         return 2;
     }
 

@@ -96,7 +96,7 @@
       }
     },
     "font.atlas": {
-      "summary": "Regenerate the prototype font atlas (MTSDF, Latin + Cyrillic) into samples/Prototype/assets",
+      "summary": "Regenerate the prototype font atlas (MTSDF, Latin + Cyrillic) into samples/Prototype/assets; run font.kern after it",
       "program": "msdf-atlas-gen",
       "args": [
         "-font",
@@ -124,6 +124,26 @@
       "timeout": 300,
       "outputs": [
         "samples/Prototype/assets/font.rgba",
+        "samples/Prototype/assets/font.json"
+      ]
+    },
+    "font.kern": {
+      "summary": "Write the prototype font's pair kerning (GPOS and kern table) into samples/Prototype/assets/font.json; msdf-atlas-gen reads only the kern table",
+      "program": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "tools/UiTool/UiTool.csproj",
+        "-c",
+        "Release",
+        "-p:PublishAot=false",
+        "--",
+        "kern",
+        "samples/Prototype/assets/fonts/NotoSans-Regular.ttf",
+        "samples/Prototype/assets/font.json"
+      ],
+      "timeout": 600,
+      "outputs": [
         "samples/Prototype/assets/font.json"
       ]
     },
@@ -228,6 +248,33 @@
         "artifacts/tools/nexus-ui/nexus-ui.exe"
       ]
     },
+    "uishot.win": {
+      "summary": "Publish nexus-uishot for Windows x64 (NativeAOT) into artifacts/uishot",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "tools/UiShot/UiShot.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/uishot",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/uishot/nexus-uishot.exe"
+      ]
+    },
+    "uishot.ref": {
+      "summary": "Render the screens listed in artifacts/uishot/ref.rsp (a local argument file, not in the repository) with nexus-uishot",
+      "program": "artifacts/uishot/nexus-uishot.exe",
+      "args": [
+        "@artifacts/uishot/ref.rsp"
+      ],
+      "timeout": 120
+    },
     "gallery.win": {
       "summary": "Publish the UI gallery for Windows x64 (NativeAOT) into artifacts/uigallery/win-x64",
       "program": "dotnet",
@@ -255,6 +302,19 @@
         "NX_FRAMES": "300",
         "NX_VSYNC": "0",
         "NX_CAPTURE": "artifacts/uigallery/capture.bmp",
+        "NX_MODE": "continuous"
+      },
+      "timeout": 120
+    },
+    "preview.measure": {
+      "summary": "Run the Windows UI gallery in preview mode with artifacts/preview for 300 frames without vsync, print numbers, save the last frame",
+      "program": "artifacts/uigallery/win-x64/uigallery.exe",
+      "args": [],
+      "env": {
+        "NX_PREVIEW": "artifacts/preview",
+        "NX_FRAMES": "300",
+        "NX_VSYNC": "0",
+        "NX_CAPTURE": "artifacts/uigallery/preview.bmp",
         "NX_MODE": "continuous"
       },
       "timeout": 120
@@ -303,6 +363,26 @@
       "timeout": 1200,
       "outputs": [
         "artifacts/uigallery/nexus-uigallery.apk"
+      ]
+    },
+    "preview.android": {
+      "summary": "Publish the UI gallery for Android arm64 in preview mode with artifacts/preview (a local folder: preview.rsp and the Assets/ of another project) into artifacts/uigallery/nexus-uigallery-preview.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/UiGallery/UiGallery.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-p:NxPreview=../../artifacts/preview",
+        "-o",
+        "artifacts/uigallery/android-arm64-preview",
+        "--nologo"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/uigallery/nexus-uigallery-preview.apk"
       ]
     },
     "gallery.idle": {

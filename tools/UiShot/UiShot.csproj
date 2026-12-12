@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    nexus-uishot: renders UXML screens of a project folder into images of an exact size (Windows, offscreen D3D11)
+    and writes the rectangle and resolved style of every element as JSON, for comparison with other renderers.
+    Build the native core first (native.win), then: dotnet publish -c Release -r win-x64.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>nexus-uishot</AssemblyName>
+    <RootNamespace>NexusStudio.UiShot</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NxNativeRid>$(RuntimeIdentifier)</NxNativeRid>
+    <NxNativeDir>$(MSBuildThisFileDirectory)../../build/native/$(NxNativeRid)/</NxNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AppCore.Native/AppCore.Native.csproj" />
+    <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../samples/Prototype/assets/font.json;../../samples/Prototype/assets/font.rgba" Link="assets/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Import Project="$(NxNativeDir)nx_link.props" Condition="'$(NxNativeRid)' != '' And Exists('$(NxNativeDir)nx_link.props')" />
+  <Target Name="NxCheckNative" BeforeTargets="Build" Condition="'$(PublishAot)' == 'true' And '$(NxNativeRid)' != ''">
+    <Error Condition="!Exists('$(NxNativeDir)nx_link.props')" Text="The native core for $(NxNativeRid) is not built. Run: cmake --workflow --preset $(NxNativeRid) (in native/)" />
+  </Target>
+</Project>

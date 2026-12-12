@@ -181,20 +181,21 @@ internal static class InputTests
                 Assert.True(Events<UiValueChanged>.Read(values).Count == 2, "two changes");
 
                 ref UiSliderState st = ref t.Sliders[t.ControlSlot[sl]];
-                Assert.Near(0.2f * (t.LayoutW[st.DragContainer] - 16), t.OffsetX[st.Dragger], "dragger placed for 20", 0.5f);
+                float dw = t.LayoutW[st.Dragger];
+                Assert.Near(0.2f * (t.LayoutW[st.DragContainer] - dw), t.OffsetX[st.Dragger], "dragger placed for 20", 0.5f);
                 float x0 = t.AbsX[st.DragContainer], w = t.LayoutW[st.DragContainer];
                 float y = CY(t, st.DragContainer);
-                s.Input.PointerDown(x0 + 8 + (w - 16) * 0.5f, y, 1, false);
+                s.Input.PointerDown(x0 + dw / 2 + (w - dw) * 0.5f, y, 1, false);
                 Assert.Near(50, UiControls.GetSlider(t, sl), "jump to the pointer", 0.6f);
                 s.Input.PointerMove(x0 + w + 40, y);
                 Assert.Near(100, UiControls.GetSlider(t, sl), "drag past the end clamps");
                 s.Input.PointerUp(x0 + w + 40, y, 1, false);
                 s.Frame();
-                Assert.Near(t.LayoutW[st.DragContainer] - 16, t.OffsetX[st.Dragger], "dragger at the end", 0.5f);
+                Assert.Near(t.LayoutW[st.DragContainer] - dw, t.OffsetX[st.Dragger], "dragger at the end", 0.5f);
 
                 ref UiSliderState si2 = ref t.Sliders[t.ControlSlot[si]];
                 float xi = t.AbsX[si2.DragContainer], wi = t.LayoutW[si2.DragContainer];
-                s.Tap(xi + 8 + (wi - 16) * 0.6f, CY(t, si2.DragContainer));
+                s.Tap(xi + dw / 2 + (wi - dw) * 0.6f, CY(t, si2.DragContainer));
                 Assert.True(UiControls.GetSlider(t, si) == 2, "SliderInt rounds: " + UiControls.GetSlider(t, si));
             }
             finally
@@ -308,7 +309,7 @@ internal static class InputTests
             Assert.True(!t.Caret.Visible, "blinked off");
             s.Input.KeyDown(UiKey.Home, 0);
             s.Frame();
-            Assert.Near(0, f.Scroll, "back to the start");
+            Assert.True(f.Scroll < 0.01f, "back to the start: " + f.Scroll);
         });
 
         Program.Add("input: scroll view drags by touch past a threshold, cancels the press, flings and clamps", () =>

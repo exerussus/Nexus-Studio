@@ -75,6 +75,23 @@ internal static class RenderTests
             Assert.True(list.BatchCount == 1, "one batch");
         });
 
+        Program.Add("render: pair kerning from atlas JSON", () =>
+        {
+            const string json = "{\"atlas\":{\"type\":\"mtsdf\",\"distanceRange\":6,\"size\":32,\"width\":64,\"height\":64,\"yOrigin\":\"top\"},"
+                                + "\"metrics\":{\"emSize\":1,\"lineHeight\":1.25,\"ascender\":-0.8,\"descender\":0.2},"
+                                + "\"glyphs\":[{\"unicode\":65,\"advance\":0.6},{\"unicode\":86,\"advance\":0.6},{\"unicode\":111,\"advance\":0.5}],"
+                                + "\"kerning\":[{\"unicode1\":65,\"unicode2\":86,\"advance\":-0.1},{\"unicode1\":86,\"unicode2\":111,\"advance\":-0.05},"
+                                + "{\"unicode1\":65,\"unicode2\":120,\"advance\":-0.2}]}";
+            UiFont f = UiFont.FromMsdfJson("k", System.Text.Encoding.UTF8.GetBytes(json));
+            int a = f.Find('A'), v = f.Find('V'), o = f.Find('o');
+            Assert.True(f.HasKerning, "kerning loaded");
+            Assert.Near(-0.1f, f.Kerning(a, v), "A V");
+            Assert.Near(-0.05f, f.Kerning(v, o), "V o");
+            Assert.True(f.Kerning(v, a) == 0 && f.Kerning(a, o) == 0 && f.Kerning(-1, a) == 0, "pairs are ordered; missing pairs are 0");
+            var st = new UiTextStyle(f, 10, 0, 0, 0, false);
+            Assert.Near(15.5f, UiText.Width("AVo", st), "width adds the pair adjustments: " + UiText.Width("AVo", st));
+        });
+
         Program.Add("render: text layout, alignment, wrap and ellipsis", () =>
         {
             var st = new UiTextStyle(TestFont(), 10, 0, 0, 0, true);
@@ -84,7 +101,7 @@ internal static class RenderTests
             Assert.Near(20, layout.Lines[0].Width, "trailing space not counted");
             Assert.Near(37.5f, layout.Height, "three lines of 12.5");
             UiText.Break("aaaaaaaaaaaa", st, 25, layout);
-            Assert.True(layout.Count == 3, "a long word breaks inside: " + layout.Count);
+            Assert.True(layout.Count == 1, "a long word does not break, it overflows (UI Toolkit): " + layout.Count);
             UiText.Break("one\ntwo", st, float.PositiveInfinity, layout);
             Assert.True(layout.Count == 2, "newline");
 
@@ -96,7 +113,7 @@ internal static class RenderTests
             new UiRenderer().Build(t, root, list);
             int a = t.FindByName(root, "a"), c = t.FindByName(root, "c");
             Assert.Near(15, t.LayoutW[c], "auto-sized label measures its text (3 × 5)");
-            Assert.Near(12.5f, t.LayoutH[c], "and one line");
+            Assert.Near(13, t.LayoutH[c], "and one line, rounded up to a whole pixel");
             int glyphs = 0, first = -1, ell = 0;
             for (int i = 0; i < list.QuadCount; i++)
             {

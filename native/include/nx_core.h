@@ -51,6 +51,8 @@ enum {
 enum {
     /* Android: keep the app thread running while paused (SDL blocks it by default) */
     NX_INIT_RUN_WHILE_PAUSED = 1,
+    /* Windows (D3D11): no visible window; frames are drawn into a texture of width x height pixels (for snapshots) */
+    NX_INIT_OFFSCREEN = 2,
 };
 
 enum {

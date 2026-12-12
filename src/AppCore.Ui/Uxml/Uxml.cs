@@ -77,6 +77,49 @@ public sealed class UiElementRegistry
         };
     }
 
+    /// <summary>
+    /// A stand-in for a custom control of another code base: a plain element with classes, picking ignored, and, with a
+    /// label class, an empty label child (where the real control draws its text). Lets its screens be laid out as they are.
+    /// </summary>
+    public static UiElementFactory StandIn(string[] classes, string? labelClass = null)
+    {
+        int[] ids = Array.ConvertAll(classes, UiNames.Intern);
+        int child = string.IsNullOrEmpty(labelClass) ? 0 : UiNames.Intern(labelClass);
+        int label = UiNames.Intern("Label"), textElement = UiNames.Intern("unity-text-element"), labelCls = UiNames.Intern("unity-label");
+        return (UiTree t, in UxmlElementInfo info, out int element, out int content) =>
+        {
+            element = content = t.Create();
+            foreach (int c in ids)
+            {
+                t.AddClass(element, c);
+            }
+
+            t.Picking[element] = PickingMode.Ignore;
+            if (child != 0)
+            {
+                int l = t.Create();
+                t.TypeName[l] = label;
+                t.AddClass(l, labelCls);
+                t.AddClass(l, textElement);
+                t.AddClass(l, child);
+                t.Text[l] = string.Empty;
+                t.HasMeasure[l] = true;
+                t.Measure ??= UiText.Measure;
+                t.Picking[l] = PickingMode.Ignore;
+                t.AppendChild(element, l);
+            }
+        };
+    }
+
+    /// <summary>Registers a stand-in from "Full.Type.Name=class1,class2[/labelClass]" (see <see cref="StandIn"/>).</summary>
+    public void RegisterStandIn(string spec)
+    {
+        int eq = spec.IndexOf('=');
+        string type = eq < 0 ? spec : spec.Substring(0, eq);
+        string[] parts = (eq < 0 ? "" : spec.Substring(eq + 1)).Split('/');
+        Register(type, StandIn(parts[0].Split(',', StringSplitOptions.RemoveEmptyEntries), parts.Length > 1 ? parts[1] : null));
+    }
+
     /// <summary>A full-size layer (absolute, all insets 0, picking ignored); a safe one is padded by the safe area.</summary>
     public static UiElementFactory Layer(bool safe)
     {

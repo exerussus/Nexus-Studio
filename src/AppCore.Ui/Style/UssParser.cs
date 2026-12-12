@@ -960,7 +960,15 @@ public static class UssParser
                     }
 
                     t.Kind = name.SequenceEqual("url") ? UssTokenKind.Url : UssTokenKind.Resource;
-                    t.Name = UiNames.Intern(v);
+                    // a relative url() is relative to the sheet, as in UI Toolkit: stored as an absolute project path
+                    if (t.Kind == UssTokenKind.Url && sheet.Path.Length > 0 && v.Length > 0 && v[0] != '/' && !v.Contains("://".AsSpan(), StringComparison.Ordinal))
+                    {
+                        t.Name = UiNames.Intern("/" + UiPaths.Resolve(sheet.Path, v.ToString()));
+                    }
+                    else
+                    {
+                        t.Name = UiNames.Intern(v);
+                    }
                     sheet.AddToken(t);
                     return true;
                 }

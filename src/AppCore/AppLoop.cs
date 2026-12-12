@@ -417,6 +417,11 @@ public sealed class UiSurface
     /// <summary>Framebuffer pixels per layout unit; follows the display unless set.</summary>
     public float Scale { get; private set; } = 1;
     public float? ScaleOverride { get; set; }
+    /// <summary>
+    /// Layout units across the window (0 = off): the scale follows the window width, as a UI Toolkit panel with
+    /// "scale with screen size" and match 0 (width) does. <see cref="ScaleOverride"/> wins over it.
+    /// </summary>
+    public float ReferenceWidth { get; set; }
 
     internal float LayoutUs, BuildUs;
     private int width, height;
@@ -434,7 +439,7 @@ public sealed class UiSurface
     {
         width = w;
         height = h;
-        Scale = ScaleOverride ?? displayScale;
+        Scale = ScaleOverride ?? (ReferenceWidth > 0 ? w / ReferenceWidth : displayScale);
         float lw = w / Scale, lh = h / Scale;
         if (Tree.Width[Root].Unit != Unit.Px || Tree.Width[Root].Value != lw || Tree.Height[Root].Value != lh)
         {

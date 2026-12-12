@@ -55,6 +55,12 @@ public sealed partial class UiTree
     /// <summary>Characters used in <see cref="TextChars"/>; -1 = the element shows <see cref="Text"/>.</summary>
     public int[] TextLength = Array.Empty<int>();
 
+    /// <summary>
+    /// Pixel lengths of styles are rounded to whole device pixels before layout and text sizes are rounded up,
+    /// as UI Toolkit does (on by default; layouts compared with Yoga turn it off).
+    /// </summary>
+    public bool PixelAlignLengths = true;
+
     /// <summary>Caret of the focused text input.</summary>
     public UiCaret Caret = new() { Element = -1 };
 

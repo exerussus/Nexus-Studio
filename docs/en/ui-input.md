@@ -59,11 +59,11 @@ Controls are built with UI Toolkit's structure and class names, so USS written f
 
 Enter in a field sends `UiSubmit` and drops the focus, which closes the on-screen keyboard (`UiInput.BlurOnSubmit = false` keeps it). Moving from one field to another keeps the keyboard up. The text field shows the caret blinking twice a second, which costs two frames per second only while a field has focus (`UiInput.CaretBlink = false` stops it).
 
-Scroll views scroll by touch drag after 10 units of movement; from then on the press under the finger is cancelled, so a list of buttons scrolls without clicking. Releasing a moving finger flings the content with inertia (`scroll-deceleration-rate` per second), `Elastic` stretches past the ends and springs back, `Clamped` stops at them. The mouse wheel scrolls the innermost list that can still move. The content is moved by an offset, not by layout: scrolling costs a redraw only. Scrollers are drawn as thin indicators while the content overflows (`Auto`) or always (`AlwaysVisible`).
+Scroll views scroll by touch drag after 10 units of movement; from then on the press under the finger is cancelled, so a list of buttons scrolls without clicking. Releasing a moving finger flings the content with inertia (`scroll-deceleration-rate` per second), `Elastic` stretches past the ends and springs back, `Clamped` stops at them. The mouse wheel scrolls the innermost list that can still move. The content is moved by an offset, not by layout: scrolling costs a redraw only. Scrollers are elements (`unity-scroller--vertical`, `unity-scroller--horizontal`, 24 units wide in the built-in theme) with a thumb drawn inside; they take space while the content overflows (`Auto`) or always (`AlwaysVisible`), as in UI Toolkit.
 
 ## Default theme
 
-`UiTheme.Default` (what `unity-theme://default` resolves to) holds the structure controls need (the scroll view viewport, the slider track, layers) and a plain dark look, at the built-in tier: any project sheet wins. Attach it to the root: `tree.AddStyleSheet(root, UiTheme.Default)`.
+`UiTheme.Default` (what `unity-theme://default` resolves to) holds the structure controls need (the scroll view viewport, the slider track, layers) and the look of UI Toolkit's light runtime theme (its values measured from resolved styles), at the built-in tier: any project sheet wins. Attach it to the root: `tree.AddStyleSheet(root, UiTheme.Default)`.
 
 ## Safe area
 

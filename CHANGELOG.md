@@ -3,6 +3,27 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.12.0] — 2026-12-13
+
+### Added
+- Pixel grid as in UI Toolkit: pixel lengths of margins, paddings, borders and insets resolve to whole device pixels, and drawn rectangles are aligned the way Yoga aligns them (each offset rounded on its own, sizes between rounded absolute edges, halves up). `UiTree.PixelAlignLengths` turns length alignment off.
+- Pair kerning: `nexus-ui kern <font.ttf> <atlas.json>` writes a font's kerning (the GPOS `kern` feature and the legacy `kern` table) into an msdf-atlas-gen JSON, since msdf-atlas-gen reads only the legacy table. The runtime looks pairs up in a flat open-addressing table. The prototype font now carries 2880 pairs (task `font.kern`).
+- `nexus-uishot` (`tools/UiShot`): renders UXML screens of a project folder offscreen into images of an exact size and writes every element's rectangle and resolved style as JSON, to compare screens with UI Toolkit (tasks `uishot.win`, `uishot.ref`).
+- Native core: `NX_INIT_OFFSCREEN` (D3D11) renders into a texture of the requested size behind a hidden window.
+- UI gallery preview mode: shows one screen of another project (a folder with `preview.rsp` and its `Assets/`) instead of the gallery, on Windows (`NX_PREVIEW`) and Android (`-p:NxPreview=`); tasks `preview.measure`, `preview.android`.
+- `UiSurface.ReferenceWidth`: the scale follows the window width, as a "scale with screen size, match width" panel does.
+- `UiElementRegistry.StandIn` and `RegisterStandIn`: stand-ins for custom elements of another code base, so its screens lay out as they are.
+- Scroll view scrollers are elements (`unity-scroller--vertical`, `unity-scroller--horizontal`); in `Auto` mode they are shown only when the content overflows.
+- `UiRenderer.SyntheticBoldWeight`: extra stroke weight for simulated bold (0 by default).
+
+### Changed
+- The built-in theme (`UiTheme.Default`) takes the values of UI Toolkit's light runtime theme, measured from resolved styles: paddings, margins, colours, field, toggle, slider and scroller sizes.
+- Text follows UI Toolkit: a word longer than the line overflows instead of breaking, simulated bold widens the spacing (0.07 em between characters) without thickening strokes, an empty label has no height (a text field keeps its line), measured text is rounded up to whole pixels.
+- A relative `url()` in a style sheet resolves against the sheet's folder.
+
+### Fixed
+- Line breaking counted the spacing after the last character of a line, so text with letter spacing wrapped a little early.
+
 ## [0.11.0] — 2026-12-12
 
 ### Added
