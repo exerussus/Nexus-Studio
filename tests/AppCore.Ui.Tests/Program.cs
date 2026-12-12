@@ -21,6 +21,7 @@ internal static class Program
         LoopTests.Register();
         InputTests.Register();
         InputTests.RegisterLists();
+        TransitionTests.Register();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)

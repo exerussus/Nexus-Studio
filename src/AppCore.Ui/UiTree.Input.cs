@@ -200,6 +200,9 @@ public sealed partial class UiTree
         UseSafeArea[i] = false;
         Control[i] = UiControl.None;
         ControlSlot[i] = -1;
+        RunsOn[i] = 0;
+        Styled[i] = false;
+        OwnText[i] = 0;
     }
 
     private void FreeInput(int i)
@@ -238,5 +241,6 @@ public sealed partial class UiTree
         Array.Resize(ref UseSafeArea, capacity);
         Array.Resize(ref Control, capacity);
         Array.Resize(ref ControlSlot, capacity);
+        ResizeTransitions(capacity);
     }
 }

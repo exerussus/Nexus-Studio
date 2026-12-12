@@ -147,7 +147,9 @@ public static class UiStyle
             }
         }
 
+        UiTransitions.Intercept(t, i, ref cs);
         ComputedStyle.Change change = cs.Store(t, i);
+        t.Styled[i] = true;
         if ((change & ComputedStyle.Change.Layout) != 0)
         {
             t.MarkDirty(i);

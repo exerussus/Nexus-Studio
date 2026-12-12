@@ -76,7 +76,7 @@
     border-color: var(--line); background-color: rgb(44, 52, 64); color: var(--text); -unity-text-align: middle-center;
 }
 .btn:hover { background-color: rgb(56, 66, 80); border-color: var(--dim); }
-.btn:active { background-color: rgb(30, 36, 44); translate: 0 1px; }
+.btn:active { background-color: rgb(30, 36, 44); scale: 0.96 0.96; }
 .btn--primary { background-color: var(--accent); border-color: var(--accent); color: rgb(30, 24, 10); -unity-font-style: bold; }
 .btn--primary:hover { background-color: rgb(245, 214, 140); }
 .btn--danger { color: var(--red); border-color: var(--red); background-color: rgba(239, 98, 98, 0.12); }
@@ -109,3 +109,17 @@
 .big-row__value { color: var(--dim); font-size: 13px; }
 .list .unity-collection-view__item--alternative-background { background-color: rgba(255, 255, 255, 0.025); }
 .list .unity-collection-view__item--selected { background-color: rgba(233, 196, 106, 0.18); }
+
+.btn { transition: background-color 0.15s ease-out-cubic, border-color 0.15s ease-out-cubic, color 0.15s, scale 0.1s ease-out-cubic; }
+.row { transition: background-color 0.12s; }
+.field .unity-toggle__checkmark { transition: background-color 0.15s ease-out-cubic, border-color 0.15s, border-width 0.15s ease-out-cubic; }
+.field .unity-base-text-field__input { transition: border-color 0.15s; }
+
+.panel { height: 0; overflow: hidden; transition: height 0.3s ease-out-cubic; }
+.panel--open { height: 120px; }
+.track { height: 64px; margin-top: 12px; border-radius: 8px; background-color: rgb(24, 29, 36); justify-content: space-around; padding: 0 8px; }
+.ball { width: 14px; height: 14px; border-radius: 7px; translate: 0 0; }
+.ball--1 { background-color: var(--accent); transition: translate 0.6s ease-out-back; }
+.ball--2 { background-color: var(--blue); transition: translate 0.8s ease-out-bounce; }
+.ball--3 { background-color: var(--green); transition: translate 1s ease-out-elastic; }
+.panel--open .ball { translate: 220px 0; }

@@ -86,3 +86,14 @@ Recognised but not supported yet (reported as warnings): `aspect-ratio`, `cursor
 ## Updating
 
 `UiStyle.Update` restyles only dirty elements. Changing classes, pseudo-states, the type, the name, the sheets or the parent marks the element and its subtree. An element whose inherited values or variables changed passes the change to its children. A change in a layout property invalidates layout up to the root; a change in drawing marks `UiTree.VisualDirty`. Restyling does not allocate.
+
+## Transitions
+
+USS `transition-property`, `transition-duration`, `transition-delay`, `transition-timing-function` and the `transition` shorthand work as in UI Toolkit: when a restyle (a pseudo-state, a class, a sheet) changes a listed property of an element that is shown, the value moves from what is on screen to the new one instead of jumping.
+
+- Animated: colours (background, text, borders, tint, outline), `opacity`, `translate`, `scale`, `rotate`, `transform-origin`, sizes and positions (`width`, `height`, min/max, `left`/`top`/`right`/`bottom`, `flex-grow`/`flex-shrink`/`flex-basis`), `margin`, `padding`, border widths and radii, `font-size`, letter/word/paragraph spacing. Shorthands in `transition-property` (`margin`, `border-color`, `border-radius`...) cover their longhands; `all` covers everything.
+- Other properties switch at once, and so does a change between units (`px` and `%`, `auto`), as in UI Toolkit. No transition on the first style of an element or while it is `display: none`.
+- A new target mid-way starts from the current value; going back to where a transition came from is shortened by how far it got (the CSS reversing rule).
+- Layout properties lay the tree out again each step; the others only redraw. An inherited property (colour, font size) flows on to the children that inherit it.
+- All 23 timing functions of UI Toolkit: `ease`, `ease-in`, `ease-out`, `ease-in-out`, `linear` and the `sine`, `cubic`, `circ`, `elastic`, `back`, `bounce` families.
+- Frames are drawn only while transitions run; then the loop sleeps again. Events `UiTransitionStart`, `UiTransitionEnd`, `UiTransitionCancel` (written only when read). The host sets `UiTree.Time` and calls `UiTransitions.Update` after styles (`UiSurface` does it).
