@@ -75,7 +75,9 @@ internal struct GalleryApp : IApp
     private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
     private static long allocAfterWarmup = -1;
     private static int modeOnDemand, modeContinuous, modeLimited, overlayButton;
-    private static int sound, vibration, volume, quality, nameField, password, count, values, picked, page;
+    private static int sound, vibration, volume, quality, nameField, password, count, values, picked, page, big, chosen;
+    private static EventReader rowClicks;
+    private static readonly int[] Scores = new int[10000];
     private static readonly int OnClass = UiNames.Intern("btn--on");
     private static EventReader clicks, changes, texts, submits;
     private static readonly char[] Line = new char[256];
@@ -180,10 +182,20 @@ internal struct GalleryApp : IApp
         values = tree.FindByName(root, "values");
         picked = tree.FindByName(root, "picked");
         page = tree.FindByName(root, "scroll");
+        big = tree.FindByName(root, "big");
+        chosen = tree.FindByName(root, "chosen");
+        for (int i = 0; i < Scores.Length; i++)
+        {
+            Scores[i] = (int)((i * 2654435761u) % 10000);
+        }
+
         unsafe
         {
             UiControls.SetTextFieldFilter(tree, nameField, &NameChar); // a synchronous hook: letters, spaces, hyphens
+            UiControls.SetListItems(tree, big, Scores.Length, &MakeRow, &BindRow);
         }
+
+        rowClicks = Events<UiItemClicked>.Subscribe();
 
         clicks = Events<UiClick>.Subscribe();
         changes = Events<UiValueChanged>.Subscribe();
@@ -265,6 +277,19 @@ internal struct GalleryApp : IApp
         bool show = Events<UiValueChanged>.Read(changes).Count > 0;
         show |= Events<UiTextChanged>.Read(texts).Count > 0;
         show |= Events<UiSubmit>.Read(submits).Count > 0;
+        foreach (ref readonly UiItemClicked c in Events<UiItemClicked>.Read(rowClicks))
+        {
+            if (c.Is(tree, big))
+            {
+                Span<char> b = Line;
+                int n = Put(b, 0, "Selected: row ");
+                (c.Index + 1).TryFormat(b.Slice(n), out int w, default, CultureInfo.InvariantCulture);
+                n += w;
+                n = Put(b, n, " · score ");
+                Scores[c.Index].TryFormat(b.Slice(n), out w, default, CultureInfo.InvariantCulture);
+                tree.SetTextChars(chosen, b.Slice(0, n + w));
+            }
+        }
         if (show)
         {
             ShowValues();
@@ -364,6 +389,43 @@ internal struct GalleryApp : IApp
     }
 
     private static readonly int RowClass = UiNames.Intern("row");
+
+    private static readonly int BigRowClass = UiNames.Intern("big-row");
+    private static readonly int BigTitleClass = UiNames.Intern("big-row__title");
+    private static readonly int BigValueClass = UiNames.Intern("big-row__value");
+    private static readonly int LabelClass = UiNames.Intern("unity-label");
+
+    /// <summary>Builds a row once: a box with a title and a value (the list reuses it for other indices).</summary>
+    private static void MakeRow(UiTree t, int list, int row)
+    {
+        int box = t.Create();
+        t.AddClass(box, BigRowClass);
+        t.Picking[box] = PickingMode.Ignore;
+        t.AppendChild(row, box);
+        for (int k = 0; k < 2; k++)
+        {
+            int label = t.Create();
+            t.AddClass(label, LabelClass);
+            t.AddClass(label, k == 0 ? BigTitleClass : BigValueClass);
+            t.HasMeasure[label] = true;
+            t.Picking[label] = PickingMode.Ignore;
+            t.AppendChild(box, label);
+        }
+    }
+
+    /// <summary>Fills a row with the data of an index: no strings, the numbers are formatted into the row's own buffers.</summary>
+    private static void BindRow(UiTree t, int list, int row, int index)
+    {
+        int box = t.FirstChild[row];
+        int title = t.FirstChild[box], value = t.NextSibling[title];
+        Span<char> b = stackalloc char[32];
+        int n = Put(b, 0, "Row ");
+        (index + 1).TryFormat(b.Slice(n), out int w, default, CultureInfo.InvariantCulture);
+        t.SetTextChars(title, b.Slice(0, n + w));
+        Scores[index].TryFormat(b, out w, default, CultureInfo.InvariantCulture);
+        n = Put(b, w, " pts");
+        t.SetTextChars(value, b.Slice(0, n));
+    }
 
     private static bool NameChar(int cp) => cp is ' ' or '-' || (cp <= 0xFFFF && char.IsLetter((char)cp));
 

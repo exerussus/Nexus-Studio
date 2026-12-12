@@ -37,6 +37,12 @@ public sealed partial class UiTree
     public float[] OffsetX = Array.Empty<float>();
     public float[] OffsetY = Array.Empty<float>();
 
+    /// <summary>Size set by code (NaN = none): beats width/height from styles, like an inline style.</summary>
+    public float[] FixedWidth = Array.Empty<float>();
+    public float[] FixedHeight = Array.Empty<float>();
+    /// <summary>Hidden by code: laid out, but neither drawn nor picked (recycled list rows).</summary>
+    public bool[] Hidden = Array.Empty<bool>();
+
     // ---- input
     public UiInteract[] Interact = Array.Empty<UiInteract>();
     /// <summary>Disabled by code (the element itself); descendants get the :disabled state too.</summary>
@@ -84,6 +90,30 @@ public sealed partial class UiTree
         if (HasMeasure[i])
         {
             MarkDirty(i);
+        }
+    }
+
+    /// <summary>Sets a size that styles do not override (NaN keeps the styled one).</summary>
+    public void SetFixedSize(int i, float width, float height)
+    {
+        if (Same(FixedWidth[i], width) && Same(FixedHeight[i], height))
+        {
+            return;
+        }
+
+        FixedWidth[i] = width;
+        FixedHeight[i] = height;
+        MarkDirty(i);
+    }
+
+    private static bool Same(float a, float b) => a == b || (float.IsNaN(a) && float.IsNaN(b));
+
+    public void SetHidden(int i, bool hidden)
+    {
+        if (Hidden[i] != hidden)
+        {
+            Hidden[i] = hidden;
+            Changed = true;
         }
     }
 
@@ -161,6 +191,8 @@ public sealed partial class UiTree
     private void InitInput(int i)
     {
         OffsetX[i] = OffsetY[i] = 0;
+        FixedWidth[i] = FixedHeight[i] = float.NaN;
+        Hidden[i] = false;
         Interact[i] = UiInteract.None;
         DisabledSelf[i] = false;
         ControlOwner[i] = -1;
@@ -195,6 +227,9 @@ public sealed partial class UiTree
     {
         Array.Resize(ref OffsetX, capacity);
         Array.Resize(ref OffsetY, capacity);
+        Array.Resize(ref FixedWidth, capacity);
+        Array.Resize(ref FixedHeight, capacity);
+        Array.Resize(ref Hidden, capacity);
         Array.Resize(ref Interact, capacity);
         Array.Resize(ref DisabledSelf, capacity);
         Array.Resize(ref ControlOwner, capacity);

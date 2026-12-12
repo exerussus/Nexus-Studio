@@ -510,7 +510,11 @@ public sealed class UiSurface
         }
     }
 
-    internal void UpdateStyles() => UiStyle.Update(Tree, Root);
+    internal void UpdateStyles()
+    {
+        UiControls.UpdateLists(Tree);
+        UiStyle.Update(Tree, Root);
+    }
 
     internal void ResetTimings() => LayoutUs = BuildUs = 0;
 
@@ -518,7 +522,13 @@ public sealed class UiSurface
     {
         long t0 = Stopwatch.GetTimestamp();
         UiLayout.Run(Tree, Root, width / Scale, height / Scale, Scale);
-        UiControls.AfterLayout(Tree);
+        if (UiControls.AfterLayout(Tree))
+        {
+            // a list view got a viewport bigger than its rows: add rows and lay out again in this frame
+            UpdateStyles();
+            UiLayout.Run(Tree, Root, width / Scale, height / Scale, Scale);
+            UiControls.AfterLayout(Tree);
+        }
         long t1 = Stopwatch.GetTimestamp();
         Renderer.Scale = Scale;
         Renderer.Build(Tree, Root, list, false);

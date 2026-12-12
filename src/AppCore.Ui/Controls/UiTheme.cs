@@ -107,6 +107,13 @@ public static class UiTheme
         .unity-scroll-view__content-container--horizontal { flex-direction: row; position: absolute; top: 0; bottom: 0; }
         .unity-scroll-view__content-container--vertical-horizontal { position: absolute; }
 
+        .unity-collection-view { flex-direction: column; }
+        .unity-collection-view__scroll-view { flex-grow: 1; flex-shrink: 1; }
+        .unity-collection-view__item { position: absolute; left: 0; right: 0; top: 0; justify-content: center; }
+        .unity-collection-view__item--alternative-background { background-color: rgba(255, 255, 255, 0.03); }
+        .unity-collection-view__item:hover { background-color: rgba(255, 255, 255, 0.06); }
+        .unity-collection-view__item--selected { background-color: rgba(61, 128, 223, 0.45); }
+
         .nexus-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
         """;
 

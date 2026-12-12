@@ -23,7 +23,7 @@ public static class UiHit
 
     private static int PickIn(UiTree t, int e, float px, float py)
     {
-        if (t.Display[e] == Display.None)
+        if (t.Display[e] == Display.None || t.Hidden[e])
         {
             return -1;
         }
