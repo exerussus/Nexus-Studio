@@ -23,17 +23,20 @@ public sealed class UiElementRegistry
         r.Register("TemplateContainer", Plain());
         r.Register("TextElement", TextElement("unity-text-element"));
         r.Register("Label", TextElement("unity-text-element", "unity-label"));
-        r.Register("Button", TextElement("unity-text-element", "unity-button"));
+        r.Register("Button", UiControls.ButtonFactory());
         r.Register("Image", Plain("unity-image"));
-
-        // Controls without their inner parts yet (they come with input and controls): the root and its classes only.
-        r.Register("TextField", Plain("unity-base-field", "unity-base-text-field", "unity-text-field"));
-        r.Register("IntegerField", Plain("unity-base-field", "unity-base-text-field", "unity-integer-field"));
-        r.Register("FloatField", Plain("unity-base-field", "unity-base-text-field", "unity-float-field"));
-        r.Register("Toggle", Plain("unity-base-field", "unity-toggle"));
-        r.Register("Slider", Plain("unity-base-field", "unity-base-slider", "unity-slider"));
-        r.Register("SliderInt", Plain("unity-base-field", "unity-base-slider", "unity-slider-int"));
-        r.Register("ScrollView", Plain("unity-scroll-view"));
+        r.Register("TextField", UiControls.TextFieldFactory(UiTextKind.Text));
+        r.Register("IntegerField", UiControls.TextFieldFactory(UiTextKind.Integer));
+        r.Register("LongField", UiControls.TextFieldFactory(UiTextKind.Integer));
+        r.Register("FloatField", UiControls.TextFieldFactory(UiTextKind.Float));
+        r.Register("DoubleField", UiControls.TextFieldFactory(UiTextKind.Float));
+        r.Register("Toggle", UiControls.ToggleFactory());
+        r.Register("Slider", UiControls.SliderFactory(false));
+        r.Register("SliderInt", UiControls.SliderFactory(true));
+        r.Register("ScrollView", UiControls.ScrollViewFactory());
+        // Screen layers: full-size containers; the safe one keeps its content out of the notch and system bars.
+        r.Register("NexusStudio.AppCore.Ui.FullLayer", Layer(false));
+        r.Register("NexusStudio.AppCore.Ui.SafeLayer", Layer(true));
         return r;
     }
 
@@ -70,6 +73,21 @@ public sealed class UiElementRegistry
             {
                 t.AddClass(element, c);
             }
+        };
+    }
+
+    /// <summary>A full-size layer (absolute, all insets 0, picking ignored); a safe one is padded by the safe area.</summary>
+    public static UiElementFactory Layer(bool safe)
+    {
+        int cls = UiNames.Intern(safe ? "nexus-safe-layer" : "nexus-full-layer");
+        int layer = UiNames.Intern("nexus-layer");
+        return (UiTree t, in UxmlElementInfo info, out int element, out int content) =>
+        {
+            element = content = t.Create();
+            t.AddClass(element, layer);
+            t.AddClass(element, cls);
+            t.Picking[element] = PickingMode.Ignore;
+            t.UseSafeArea[element] = safe;
         };
     }
 

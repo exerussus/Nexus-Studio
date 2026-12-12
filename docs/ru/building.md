@@ -41,3 +41,5 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 С `NX_FRAMES=<n>` прототип печатает цифры и выходит; `NX_VSYNC=0` выключает vsync, `NX_CAPTURE=<file.bmp>` сохраняет последний кадр (Windows). В отчёте: время инициализации, время до первого кадра, среднее и p99 время кадра, байты, выделенные после прогрева (ожидается 0).
 
 Галерея UI (`samples/UiGallery`) собирается так же (`gallery.win`, `gallery.android`) и понимает те же переменные `NX_*`, а также `NX_HOVER=x,y` (позиция указателя в пикселях, для снимков стилей наведения); дополнительно выводит время на стили, раскладку и список отрисовки. См. [ui-rendering.md](ui-rendering.md).
+
+Галерея также понимает `NX_SCROLL=y` (прокрутка страницы в единицах раскладки) и `NX_TYPE=text` (текст, набранный в поле) для снимков по сценарию (`gallery.input`). Ввод и контролы: [ui-input.md](ui-input.md).

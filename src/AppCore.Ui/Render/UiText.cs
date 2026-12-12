@@ -199,7 +199,7 @@ public static class UiText
         UiTextStyle st = UiTextStyle.Of(t, e, fonts.Get(t.FontDefinition[e], t.Font[e]));
         UiTextLayout layout = scratch ??= new UiTextLayout();
         float max = widthMode == MeasureMode.Undefined || float.IsNaN(width) ? float.PositiveInfinity : width;
-        Break(t.Text[e] ?? string.Empty, st, max, layout);
+        Break(t.TextOf(e), st, max, layout);
         measuredWidth = widthMode switch
         {
             MeasureMode.Exactly => width,

@@ -56,17 +56,16 @@ internal sealed unsafe class NxImages : IUiImages
 
 /// <summary>
 /// The gallery: one UXML screen on <see cref="AppLoop"/>. It sleeps while nothing changes (on demand);
-/// buttons switch the frame mode and the stats overlay.
+/// buttons switch the frame mode and the stats overlay, controls report their values through UI events.
 /// Measurement: NX_MODE=ondemand|continuous|limited, NX_FRAMES=n (frames, then quit) or NX_SECONDS=s
-/// (wall time, then quit), NX_CAPTURE=file.bmp (last frame), NX_VSYNC=0, NX_HOVER=x,y, NX_OVERLAY=1.
+/// (wall time, then quit), NX_CAPTURE=file.bmp (last frame), NX_VSYNC=0, NX_HOVER=x,y, NX_OVERLAY=1,
+/// NX_SCROLL=y (page scroll in layout units), NX_TYPE=text (typed into the name field).
 /// </summary>
 internal struct GalleryApp : IApp
 {
     private static UiTree tree = null!;
     private static UiSurface surface = null!;
     private static UiFont font = null!;
-    private static int hovered = -1, pressedOn = -1;
-    private static bool pressed;
     private static int maxFrames;
     private static double quitAt = double.PositiveInfinity;
     private static byte[]? capture;
@@ -76,7 +75,10 @@ internal struct GalleryApp : IApp
     private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
     private static long allocAfterWarmup = -1;
     private static int modeOnDemand, modeContinuous, modeLimited, overlayButton;
+    private static int sound, vibration, volume, quality, nameField, password, count, values, picked, page;
     private static readonly int OnClass = UiNames.Intern("btn--on");
+    private static EventReader clicks, changes, texts, submits;
+    private static readonly char[] Line = new char[256];
 
     public static int Run()
     {
@@ -145,6 +147,7 @@ internal struct GalleryApp : IApp
 
         tree = new UiTree(1024) { Fonts = new UiFontSet(font) };
         int root = tree.Create();
+        tree.AddStyleSheet(root, UiTheme.Default);
         var warnings = new List<string>();
         Uxml.CloneTree(tree, root, doc, assets, UiElementRegistry.CreateDefault(), warnings);
         foreach (string w in warnings)
@@ -167,7 +170,27 @@ internal struct GalleryApp : IApp
         modeContinuous = tree.FindByName(root, "mode-continuous");
         modeLimited = tree.FindByName(root, "mode-limited");
         overlayButton = tree.FindByName(root, "overlay");
+        sound = tree.FindByName(root, "sound");
+        vibration = tree.FindByName(root, "vibration");
+        volume = tree.FindByName(root, "volume");
+        quality = tree.FindByName(root, "quality");
+        nameField = tree.FindByName(root, "name");
+        password = tree.FindByName(root, "password");
+        count = tree.FindByName(root, "count");
+        values = tree.FindByName(root, "values");
+        picked = tree.FindByName(root, "picked");
+        page = tree.FindByName(root, "scroll");
+        unsafe
+        {
+            UiControls.SetTextFieldFilter(tree, nameField, &NameChar); // a synchronous hook: letters, spaces, hyphens
+        }
+
+        clicks = Events<UiClick>.Subscribe();
+        changes = Events<UiValueChanged>.Subscribe();
+        texts = Events<UiTextChanged>.Subscribe();
+        submits = Events<UiSubmit>.Subscribe();
         ShowMode();
+        ShowValues();
 
         NxInfo info = AppLoop.Info;
         int stats = tree.FindByName(root, "stats");
@@ -184,7 +207,7 @@ internal struct GalleryApp : IApp
             AppFrame.WakeAt(quitAt);
         }
 
-        HoverFromEnv();
+        PrepareFromEnv();
         double cpu0 = Environment.CpuUsage.TotalTime.TotalMilliseconds;
         double wall0 = Clock.Elapsed.TotalSeconds;
         var app = new GalleryApp();
@@ -203,39 +226,19 @@ internal struct GalleryApp : IApp
     public void OnEvent(ref NxEvent e)
     {
         EventCounts[Math.Min((int)e.Type, 31)]++;
-        float s = surface.Scale;
-        switch (e.Type)
+        // the surface has already passed the event to the UI; keys a text field took are not shortcuts
+        if (e.Type == NxEventType.KeyDown && !surface.Input.KeyConsumed)
         {
-            case NxEventType.MouseMove:
-                Hover(Pick(surface.Root, e.X / s, e.Y / s));
-                break;
-            case NxEventType.MouseDown:
-                Hover(Pick(surface.Root, e.X / s, e.Y / s));
-                SetChain(hovered, PseudoState.Active, true);
-                pressed = true;
-                pressedOn = hovered;
-                break;
-            case NxEventType.MouseUp:
+            if (e.Key is NxKey.Escape or NxKey.AcBack)
             {
-                int under = Pick(surface.Root, e.X / s, e.Y / s);
-                SetChain(hovered, PseudoState.Active, false);
-                pressed = false;
-                if (under >= 0 && under == pressedOn)
-                {
-                    Click(under);
-                }
-
-                pressedOn = -1;
-                break;
-            }
-
-            case NxEventType.KeyDown when e.Key is NxKey.Escape or NxKey.AcBack:
                 AppLoop.Quit();
-                break;
-            case NxEventType.KeyDown when e.Key == 'o':
+            }
+            else if (e.Key == 'o')
+            {
                 StatsOverlay.Toggle();
                 AppFrame.Request();
-                break;
+                ShowMode();
+            }
         }
     }
 
@@ -249,6 +252,22 @@ internal struct GalleryApp : IApp
         if (time.Now >= quitAt)
         {
             AppLoop.Quit();
+        }
+
+        foreach (ref readonly UiClick c in Events<UiClick>.Read(clicks))
+        {
+            if (c.Tree == tree.TreeId && tree.IsAlive(c.Element))
+            {
+                Click(c.Element.Index);
+            }
+        }
+
+        bool show = Events<UiValueChanged>.Read(changes).Count > 0;
+        show |= Events<UiTextChanged>.Read(texts).Count > 0;
+        show |= Events<UiSubmit>.Read(submits).Count > 0;
+        if (show)
+        {
+            ShowValues();
         }
     }
 
@@ -296,6 +315,15 @@ internal struct GalleryApp : IApp
 
     private static void Click(int e)
     {
+        if (tree.HasClass(e, RowClass))
+        {
+            Span<char> b = Line;
+            int n = Put(b, 0, "Tapped: ");
+            n = Put(b, n, tree.TextOf(e));
+            tree.SetTextChars(picked, b.Slice(0, n));
+            return;
+        }
+
         for (int a = e; a >= 0; a = tree.Parent[a])
         {
             if (a == modeOnDemand)
@@ -335,64 +363,71 @@ internal struct GalleryApp : IApp
         tree.EnableClass(overlayButton, OnClass, StatsOverlay.Enabled);
     }
 
-    // ------------------------------------------------------------------ hover and picking (minimal until the input step)
+    private static readonly int RowClass = UiNames.Intern("row");
 
-    private static void HoverFromEnv()
+    private static bool NameChar(int cp) => cp is ' ' or '-' || (cp <= 0xFFFF && char.IsLetter((char)cp));
+
+    /// <summary>The values of the controls in one line, written into a char buffer (no strings per change).</summary>
+    private static void ShowValues()
     {
-        string? v = Environment.GetEnvironmentVariable("NX_HOVER");
-        string[]? p = v?.Split(',');
-        if (p is { Length: 2 } && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
-            float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y))
-        {
-            UiStyle.Update(tree, surface.Root);
-            UiLayout.Run(tree, surface.Root, AppLoop.Info.Width / surface.Scale, AppLoop.Info.Height / surface.Scale, surface.Scale);
-            Hover(Pick(surface.Root, x / surface.Scale, y / surface.Scale));
-        }
+        Span<char> b = Line;
+        int n = Put(b, 0, "Sound ");
+        n = Put(b, n, UiControls.GetToggle(tree, sound) ? "on" : "off");
+        n = Put(b, n, " · vibration ");
+        n = Put(b, n, UiControls.GetToggle(tree, vibration) ? "on" : "off");
+        n = Put(b, n, " · volume ");
+        UiControls.GetSlider(tree, volume).TryFormat(b.Slice(n), out int w, "0", CultureInfo.InvariantCulture);
+        n += w;
+        n = Put(b, n, " · quality ");
+        UiControls.GetSlider(tree, quality).TryFormat(b.Slice(n), out w, "0", CultureInfo.InvariantCulture);
+        n += w;
+        n = Put(b, n, " · count ");
+        n = Put(b, n, UiControls.GetTextFieldValue(tree, count));
+        n = Put(b, n, " · password ");
+        UiControls.GetTextFieldValue(tree, password).Length.TryFormat(b.Slice(n), out w, default, CultureInfo.InvariantCulture);
+        n += w;
+        n = Put(b, n, " chars\nName: ");
+        n = Put(b, n, UiControls.GetTextFieldValue(tree, nameField));
+        tree.SetTextChars(values, b.Slice(0, n));
     }
 
-    private static void Hover(int e)
+    private static int Put(Span<char> b, int at, ReadOnlySpan<char> s)
     {
-        if (e == hovered)
+        int n = Math.Min(s.Length, b.Length - at);
+        s.Slice(0, n).CopyTo(b.Slice(at));
+        return at + n;
+    }
+
+    private static void PrepareFromEnv()
+    {
+        string? v = Environment.GetEnvironmentVariable("NX_HOVER");
+        string? scroll = Environment.GetEnvironmentVariable("NX_SCROLL");
+        string? type = Environment.GetEnvironmentVariable("NX_TYPE");
+        if (v == null && scroll == null && type == null)
         {
             return;
         }
 
-        SetChain(hovered, PseudoState.Hover | (pressed ? PseudoState.Active : 0), false);
-        hovered = e;
-        SetChain(hovered, PseudoState.Hover | (pressed ? PseudoState.Active : 0), true);
-    }
-
-    private static void SetChain(int e, PseudoState state, bool on)
-    {
-        for (int a = e; a >= 0; a = tree.Parent[a])
+        UiStyle.Update(tree, surface.Root);
+        UiLayout.Run(tree, surface.Root, AppLoop.Info.Width / surface.Scale, AppLoop.Info.Height / surface.Scale, surface.Scale);
+        UiControls.AfterLayout(tree);
+        if (scroll != null && float.TryParse(scroll, NumberStyles.Float, CultureInfo.InvariantCulture, out float sy))
         {
-            tree.SetPseudoState(a, state, on);
-        }
-    }
-
-    private static int Pick(int e, float x, float y)
-    {
-        if (tree.Display[e] == Display.None)
-        {
-            return -1;
+            UiControls.ScrollTo(tree, page, 0, sy);
         }
 
-        bool inside = x >= tree.AbsX[e] && y >= tree.AbsY[e] && x < tree.AbsX[e] + tree.LayoutW[e] && y < tree.AbsY[e] + tree.LayoutH[e];
-        if (!inside && tree.Overflow[e] == Overflow.Hidden)
+        if (type != null)
         {
-            return -1;
+            surface.Input.Focus(tree.TextFields[tree.ControlSlot[nameField]].Input);
+            surface.Input.TextInput(Encoding.UTF8.GetBytes(type));
         }
 
-        for (int c = tree.LastChild[e]; c >= 0; c = tree.PrevSibling[c])
+        string[]? p = v?.Split(',');
+        if (p is { Length: 2 } && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
+            float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y))
         {
-            int hit = Pick(c, x, y);
-            if (hit >= 0)
-            {
-                return hit;
-            }
+            surface.Input.PointerMove(x / surface.Scale, y / surface.Scale);
         }
-
-        return inside && tree.Picking[e] == PickingMode.Position && tree.Visibility[e] == Visibility.Visible ? e : -1;
     }
 
     // ------------------------------------------------------------------ setup and report

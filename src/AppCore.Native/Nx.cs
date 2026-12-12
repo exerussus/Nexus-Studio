@@ -22,6 +22,14 @@ public static class NxEventType
     public const uint FocusGained = 14;
     public const uint FocusLost = 15;
     public const uint MouseWheel = 16;
+    public const uint MouseLeave = 17;
+}
+
+/// <summary>Bits of <see cref="NxEvent.Mods"/> for mouse events (mirror of NX_POINTER_*).</summary>
+public static class NxPointer
+{
+    /// <summary>The event comes from a finger, not a mouse.</summary>
+    public const uint Touch = 1;
 }
 
 /// <summary>Flags of <see cref="NxDesc.Flags"/> (mirror of NX_INIT_*).</summary>
@@ -86,6 +94,8 @@ public struct NxInfo
     public float UiScale;
     public int Backend;
     public int Pad;
+    /// <summary>Insets covered by a notch, rounded corners or system bars, framebuffer pixels.</summary>
+    public float SafeLeft, SafeTop, SafeRight, SafeBottom;
 }
 
 /// <summary>UI quad kinds (<see cref="NxUiQuad.Kind"/>).</summary>
@@ -203,6 +213,13 @@ public static unsafe partial class Nx
 
     [LibraryImport(Lib, EntryPoint = "nx_text_input")]
     public static partial void TextInput(int enable, float x, float y, float w, float h);
+
+    /// <summary>Clipboard as UTF-8: copies up to cap-1 bytes and a zero, returns the full length.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_clipboard_get")]
+    public static partial int ClipboardGet(byte* buffer, int cap);
+
+    [LibraryImport(Lib, EntryPoint = "nx_clipboard_set")]
+    public static partial void ClipboardSet(byte* utf8);
 
     [LibraryImport(Lib, EntryPoint = "nx_log")]
     public static partial void Log(byte* message);

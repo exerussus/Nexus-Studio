@@ -19,6 +19,7 @@ internal static class Program
         UxmlTests.Register();
         RenderTests.Register();
         LoopTests.Register();
+        InputTests.Register();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)

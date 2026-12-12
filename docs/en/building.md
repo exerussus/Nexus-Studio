@@ -41,3 +41,5 @@ Publishing produces `libmain.so` (NativeAOT; NativeAOT does not normally compile
 The prototype prints its numbers and exits when started with `NX_FRAMES=<n>`; `NX_VSYNC=0` turns vsync off, `NX_CAPTURE=<file.bmp>` saves the last frame (Windows). Reported: init time, time to the first frame, average and p99 frame time, bytes allocated after warm-up (expected 0).
 
 The UI gallery (`samples/UiGallery`) builds the same way (`gallery.win`, `gallery.android`) and takes the same `NX_*` variables plus `NX_HOVER=x,y` (a pointer position in pixels, for screenshots of hover styles); it also reports the time spent on styles, layout and the draw list. See [ui-rendering.md](ui-rendering.md).
+
+The gallery also takes `NX_SCROLL=y` (page scroll in layout units) and `NX_TYPE=text` (typed into a field) for scripted screenshots (`gallery.input`). Input and controls: [ui-input.md](ui-input.md).
