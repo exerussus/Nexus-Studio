@@ -14,3 +14,4 @@ NexusTemp/
 *.keystore
 *.jks
 .nexus/
+node_modules/

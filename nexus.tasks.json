@@ -172,6 +172,41 @@
         "--nologo"
       ],
       "timeout": 900
+    },
+    "test.ui": {
+      "summary": "UI core tests: layout cases, Yoga oracle fixtures, allocations, speed",
+      "program": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "tests/AppCore.Ui.Tests",
+        "-c",
+        "Release"
+      ],
+      "timeout": 600
+    },
+    "test.ui.aot": {
+      "summary": "UI core tests under NativeAOT (speed as in the shipped engine)",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "tests/AppCore.Ui.Tests",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-p:PublishAot=true",
+        "-o",
+        "artifacts/tests/ui",
+        "--nologo"
+      ],
+      "timeout": 900
+    },
+    "test.ui.aot.run": {
+      "summary": "Run the NativeAOT UI core tests",
+      "program": "artifacts/tests/ui/appcore-ui-tests.exe",
+      "args": [],
+      "timeout": 300
     }
   }
 }

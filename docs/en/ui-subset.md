@@ -11,7 +11,7 @@ This is the minimum the UI core must support first: screens written for UI Toolk
 
 ## Values
 
-- Units: only `px` (1507), plus `s` for transitions and `deg` for rotation. **No percentages.**
+- Units: mostly `px` (1507), plus `s` for transitions and `deg` for rotation. Percentages are rare but present (`max-width: 90%`), so they are supported.
 - Functions: `rgb` (378), `rgba` (92), `var` (244), `url` (16).
 - Custom properties: ~35 (palette, radii, component tokens).
 
@@ -48,7 +48,7 @@ Attributes: class, name, text, picking-mode, src, style (inline, 3 times), label
 
 ## Takeaways for the UI core
 
-- Layout is flexbox plus absolute positioning in pixels only; no percentages, no grid.
+- Layout is flexbox plus absolute positioning, in pixels and occasionally percent; no grid. The engine follows Yoga, the layout engine of UI Toolkit.
 - Cascade: classes, types, descendants, five pseudo-classes, custom properties. Specificity and inheritance of color and font are required.
 - Drawing: rounded rectangles with per-side borders, images with scale modes and 9-slice, text with outline and ellipsis.
 - Animation: property transitions and transforms.

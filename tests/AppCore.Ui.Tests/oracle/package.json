@@ -1,0 +1,7 @@
+{
+  "name": "appcore-ui-layout-oracle",
+  "private": true,
+  "type": "module",
+  "description": "Generates layout fixtures with Yoga, the layout engine UI Toolkit uses",
+  "dependencies": { "yoga-layout": "3.2.1" }
+}

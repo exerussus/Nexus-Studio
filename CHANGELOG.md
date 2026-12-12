@@ -3,6 +3,13 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.4.0] — 2026-12-12
+
+### Added
+- UI core, step 1 (`src/AppCore.Ui`): the element tree as tables (one array per property, handles with generations) and flexbox layout — a C# port of the Yoga algorithm that UI Toolkit uses: direction and reverse, wrap and wrap-reverse, justify, align-items/self/content, grow/shrink/basis, margins, padding, borders, min/max, px and %, absolute children, measured leaves (text), per-element caching, pixel snapping. No allocations on relayout.
+- `tests/AppCore.Ui.Tests`: a dependency-free test runner; layout cases with known answers and 600 random trees checked against Yoga itself (`oracle/gen_layout.mjs`, fixtures in `fixtures/`).
+- `THIRD-PARTY-NOTICES.md`.
+
 ## [0.3.2] — 2026-12-12
 
 ### Fixed

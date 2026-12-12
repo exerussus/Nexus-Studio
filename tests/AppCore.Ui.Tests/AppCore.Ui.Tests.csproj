@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A plain console runner: no test framework packages, works offline and under NativeAOT. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>appcore-ui-tests</AssemblyName>
+    <RootNamespace>NexusStudio.AppCore.Ui.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
