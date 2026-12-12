@@ -290,6 +290,7 @@ public sealed partial class UiTree
     /// <summary>Layout of this element and its ancestors must be recomputed.</summary>
     public void MarkDirty(int i)
     {
+        Changed = true;
         while (i >= 0)
         {
             Dirty[i] = true;

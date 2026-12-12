@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The app runtime: the event loop, frame policy and lifecycle on top of the native core and the UI core. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore.Base/AppCore.Base.csproj" />
+    <ProjectReference Include="../AppCore.Native/AppCore.Native.csproj" />
+    <ProjectReference Include="../AppCore.Ui/AppCore.Ui.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plain C# with no dependencies: event streams and other building blocks shared by every module. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Base</AssemblyName>
+  </PropertyGroup>
+</Project>

@@ -17,6 +17,18 @@ public static class NxEventType
     public const uint TextEditing = 9;
     public const uint Suspend = 10;
     public const uint Resume = 11;
+    public const uint Exposed = 12;
+    public const uint Wake = 13;
+    public const uint FocusGained = 14;
+    public const uint FocusLost = 15;
+    public const uint MouseWheel = 16;
+}
+
+/// <summary>Flags of <see cref="NxDesc.Flags"/> (mirror of NX_INIT_*).</summary>
+public static class NxInit
+{
+    /// <summary>Android: keep the app thread running while paused (SDL blocks it by default).</summary>
+    public const uint RunWhilePaused = 1;
 }
 
 /// <summary>Graphics backends (mirror of NX_BACKEND_*).</summary>
@@ -50,6 +62,9 @@ public unsafe struct NxEvent
     public int EditStart;
     public int EditLength;
     public fixed byte Text[32];
+    /// <summary>Mouse wheel: scroll amount, positive = right / away from the user.</summary>
+    public float WheelX;
+    public float WheelY;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -59,6 +74,7 @@ public unsafe struct NxDesc
     public int Width;
     public int Height;
     public int Vsync;
+    public uint Flags;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -149,6 +165,17 @@ public static unsafe partial class Nx
 
     [LibraryImport(Lib, EntryPoint = "nx_poll")]
     public static partial int Poll(NxEvent* events, int max);
+
+    /// <summary>Sleeps until an event arrives or the timeout passes (-1 = none, 0 = do not sleep), then fills events.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_wait")]
+    public static partial int Wait(NxEvent* events, int max, int timeoutMs);
+
+    /// <summary>Wakes <see cref="Wait"/> with a Wake event; safe from any thread.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_wake")]
+    public static partial void Wake();
+
+    [LibraryImport(Lib, EntryPoint = "nx_set_vsync")]
+    public static partial void SetVsync(int vsync);
 
     [LibraryImport(Lib, EntryPoint = "nx_get_info")]
     public static partial void GetInfo(NxInfo* info);

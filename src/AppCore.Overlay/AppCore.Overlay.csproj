@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Optional module: an on-screen panel with the loop's counters. Not referenced = not in the build. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.Overlay</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Overlay</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore/AppCore.csproj" />
+  </ItemGroup>
+</Project>

@@ -34,6 +34,17 @@ enum {
     NX_EV_TEXT_EDITING = 9,
     NX_EV_SUSPEND = 10,
     NX_EV_RESUME = 11,
+    NX_EV_EXPOSED = 12,      /* the window must be redrawn (shown, uncovered, restored) */
+    NX_EV_WAKE = 13,         /* nx_wake() was called */
+    NX_EV_FOCUS_GAINED = 14,
+    NX_EV_FOCUS_LOST = 15,
+    NX_EV_MOUSE_WHEEL = 16,  /* x, y: pointer; edit_start/edit_length unused; wheel in wheel_x/wheel_y */
+};
+
+/* nx_desc.flags */
+enum {
+    /* Android: keep the app thread running while paused (SDL blocks it by default) */
+    NX_INIT_RUN_WHILE_PAUSED = 1,
 };
 
 enum {
@@ -43,7 +54,7 @@ enum {
     NX_BACKEND_GLCORE = 3,
 };
 
-/* 64 bytes. Coordinates are framebuffer pixels. */
+/* 72 bytes. Coordinates are framebuffer pixels. */
 typedef struct nx_event {
     uint32_t type;
     int32_t key;          /* SDL keycode */
@@ -53,12 +64,14 @@ typedef struct nx_event {
     int32_t edit_start;   /* composition cursor (TEXT_EDITING) */
     int32_t edit_length;
     char text[32];        /* UTF-8, zero-terminated (TEXT_INPUT, TEXT_EDITING) */
+    float wheel_x, wheel_y;  /* MOUSE_WHEEL: scroll amount, positive = right / away from the user */
 } nx_event;
 
 typedef struct nx_desc {
     const char* title;
     int32_t width, height;  /* window size in points; ignored on mobile */
     int32_t vsync;
+    uint32_t flags;         /* NX_INIT_* */
 } nx_desc;
 
 typedef struct nx_info {
@@ -124,6 +137,13 @@ NX_API int32_t nx_init(const nx_desc* desc);
 NX_API void nx_shutdown(void);
 /* Fills up to max events, returns how many. */
 NX_API int32_t nx_poll(nx_event* events, int32_t max);
+/* Sleeps until an event arrives or timeout_ms passes (-1 = no timeout, 0 = do not sleep), then fills up to
+   max events like nx_poll. The thread uses no CPU while it sleeps. */
+NX_API int32_t nx_wait(nx_event* events, int32_t max, int32_t timeout_ms);
+/* Wakes nx_wait with an NX_EV_WAKE event. Safe to call from any thread. */
+NX_API void nx_wake(void);
+/* Changes vertical sync at runtime. */
+NX_API void nx_set_vsync(int32_t vsync);
 NX_API void nx_get_info(nx_info* info);
 NX_API void nx_frame(const nx_frame_desc* frame);
 /* Seconds since nx_init, monotonic. */

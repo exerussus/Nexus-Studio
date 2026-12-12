@@ -16,6 +16,12 @@ public sealed partial class UiTree
     public string?[] Text = Array.Empty<string?>();
     public PickingMode[] Picking = Array.Empty<PickingMode>();
 
+    /// <summary>
+    /// Something visible changed since the host last drew (layout, a computed style, text). Set by the tree and
+    /// the style system, cleared by whoever draws: when it stays false a new frame would look the same.
+    /// </summary>
+    public bool Changed = true;
+
     /// <summary>Fonts for measuring and drawing text; text elements measure as empty without them.</summary>
     public UiFontSet? Fonts;
 
@@ -28,6 +34,7 @@ public sealed partial class UiTree
 
         Text[i] = text;
         VisualDirty[i] = true;
+        Changed = true;
         if (HasMeasure[i])
         {
             MarkDirty(i);

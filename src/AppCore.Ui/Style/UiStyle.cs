@@ -156,6 +156,7 @@ public static class UiStyle
         if ((change & ComputedStyle.Change.Visual) != 0)
         {
             t.VisualDirty[i] = true;
+            t.Changed = true;
         }
 
         return varsChanged || (change & ComputedStyle.Change.Inherited) != 0;
