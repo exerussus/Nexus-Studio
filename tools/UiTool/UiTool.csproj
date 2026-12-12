@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>nexus-ui</AssemblyName>
+    <RootNamespace>NexusStudio.UiTool</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
+  </ItemGroup>
+</Project>

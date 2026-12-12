@@ -121,6 +121,7 @@ public sealed partial class UiTree
         Parent[i] = FirstChild[i] = LastChild[i] = NextSibling[i] = PrevSibling[i] = -1;
         ResetStyle(i);
         InitStyleIdentity(i);
+        InitContent(i);
         AliveCount++;
         return i;
     }
@@ -180,6 +181,7 @@ public sealed partial class UiTree
 
         Alive[i] = false;
         FreeStyleIdentity(i);
+        Text[i] = null;
         Parent[i] = FirstChild[i] = LastChild[i] = NextSibling[i] = PrevSibling[i] = -1;
         if (freeCount == free.Length)
         {
@@ -379,6 +381,7 @@ public sealed partial class UiTree
         Array.Resize(ref Measurements, capacity * MeasurementsPerElement);
         Array.Resize(ref Node, capacity);
         ResizeStyle(capacity);
+        ResizeContent(capacity);
         Capacity = capacity;
     }
 }

@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using NexusStudio.AppCore.Ui;
+
+namespace NexusStudio.UiTool;
+
+/// <summary>
+/// nexus-ui: checks and packs UI assets of a project.
+///   nexus-ui check &lt;project&gt; [--verbose]          compile every .uxml, .uss and .tss under Assets and report problems
+///   nexus-ui pack &lt;project&gt; &lt;out&gt; [entry.uxml...]  compile the entries and everything they use (all when none given) into a pack
+/// Exit codes: 0 ok, 1 errors in the assets, 2 bad arguments.
+/// </summary>
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+        if (args.Length >= 2 && args[0] == "check")
+        {
+            return Check(args[1], Array.IndexOf(args, "--verbose") >= 0);
+        }
+
+        if (args.Length >= 3 && args[0] == "pack")
+        {
+            return Pack(args[1], args[2], args[3..]);
+        }
+
+        Console.Error.WriteLine("usage: nexus-ui check <project> [--verbose]");
+        Console.Error.WriteLine("       nexus-ui pack <project> <out.uipack> [Assets/entry.uxml ...]");
+        return 2;
+    }
+
+    private static IEnumerable<string> Find(string project)
+    {
+        string assets = Path.Combine(project, "Assets");
+        if (!Directory.Exists(assets))
+        {
+            yield break;
+        }
+
+        foreach (string f in Directory.EnumerateFiles(assets, "*.*", SearchOption.AllDirectories))
+        {
+            string ext = Path.GetExtension(f).ToLowerInvariant();
+            if (ext is ".uxml" or ".uss" or ".tss")
+            {
+                yield return Path.GetRelativePath(project, f).Replace('\\', '/');
+            }
+        }
+    }
+
+    private static int Check(string project, bool verbose)
+    {
+        if (!Directory.Exists(Path.Combine(project, "Assets")))
+        {
+            Console.Error.WriteLine("no Assets folder in " + project);
+            return 2;
+        }
+
+        var assets = new UiAssets(new DirectoryAssetSource(project));
+        int files = 0, errors = 0, warnings = 0;
+        foreach (string path in Find(project))
+        {
+            files++;
+            IReadOnlyList<UssDiagnostic> diagnostics = path.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase)
+                ? assets.LoadUxml(path)!.Diagnostics
+                : assets.LoadSheet(path)!.Diagnostics;
+            foreach (UssDiagnostic d in diagnostics)
+            {
+                if (d.Severity == DiagnosticSeverity.Error)
+                {
+                    errors++;
+                }
+                else
+                {
+                    warnings++;
+                }
+
+                if (verbose || d.Severity == DiagnosticSeverity.Error)
+                {
+                    Console.WriteLine($"{path}:{d}");
+                }
+            }
+        }
+
+        // Every referenced sheet and template must exist.
+        foreach (UxmlAsset doc in new List<UxmlAsset>(assets.Documents))
+        {
+            foreach (string dep in doc.Dependencies())
+            {
+                if (dep.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase) ? assets.LoadUxml(dep) == null : assets.LoadSheet(dep) == null)
+                {
+                    errors++;
+                    Console.WriteLine($"{doc.Path}: missing {dep}");
+                }
+            }
+        }
+
+        foreach (string p in assets.Problems)
+        {
+            if (verbose)
+            {
+                Console.WriteLine(p);
+            }
+        }
+
+        Console.WriteLine($"{files} files, {errors} errors, {warnings} warnings");
+        return errors > 0 ? 1 : 0;
+    }
+
+    private static int Pack(string project, string output, string[] entries)
+    {
+        var assets = new UiAssets(new DirectoryAssetSource(project));
+        var queue = new Queue<string>(entries.Length > 0 ? entries : Find(project));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int errors = 0;
+        while (queue.Count > 0)
+        {
+            string path = UiPaths.Normalize(queue.Dequeue());
+            if (!seen.Add(path))
+            {
+                continue;
+            }
+
+            if (path.EndsWith(".uxml", StringComparison.OrdinalIgnoreCase))
+            {
+                UxmlAsset? doc = assets.LoadUxml(path);
+                if (doc == null)
+                {
+                    errors++;
+                    Console.WriteLine("missing " + path);
+                    continue;
+                }
+
+                errors += Report(path, doc.Diagnostics);
+                foreach (string dep in doc.Dependencies())
+                {
+                    queue.Enqueue(dep);
+                }
+            }
+            else if (!path.StartsWith("unity-theme://", StringComparison.Ordinal))
+            {
+                UiStyleSheet? sheet = assets.LoadSheet(path);
+                if (sheet == null)
+                {
+                    errors++;
+                    Console.WriteLine("missing " + path);
+                    continue;
+                }
+
+                errors += Report(path, sheet.Diagnostics);
+            }
+        }
+
+        if (errors > 0)
+        {
+            Console.WriteLine($"{errors} errors; pack not written");
+            return 1;
+        }
+
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(output));
+        if (dir != null)
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var sheets = new List<UiStyleSheet>(assets.Sheets);
+        var docs = new List<UxmlAsset>(assets.Documents);
+        using (FileStream f = File.Create(output))
+        {
+            UiPack.Write(f, sheets, docs);
+        }
+
+        Console.WriteLine($"{output}: {docs.Count} documents, {sheets.Count} sheets, {new FileInfo(output).Length} bytes");
+        return 0;
+    }
+
+    private static int Report(string path, IReadOnlyList<UssDiagnostic> diagnostics)
+    {
+        int errors = 0;
+        foreach (UssDiagnostic d in diagnostics)
+        {
+            if (d.Severity == DiagnosticSeverity.Error)
+            {
+                errors++;
+                Console.WriteLine($"{path}:{d}");
+            }
+        }
+
+        return errors;
+    }
+}

@@ -80,7 +80,7 @@ Recognised but not supported yet (reported as warnings): `aspect-ratio`, `cursor
 ## Limits
 
 - At most four entries in transition lists per element.
-- `@import` targets are collected in `UiStyleSheet.Imports`; the loader that turns them into sheets arrives with UXML.
+- `@import` targets are resolved by `UiAssets` (see [ui-uxml.md](ui-uxml.md)); a sheet parsed on its own only lists them in `UiStyleSheet.Imports`.
 - Styles set from code that override USS (`style.width = …` in UI Toolkit) and the default look of built-in controls come with the controls.
 
 ## Updating

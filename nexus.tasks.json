@@ -174,7 +174,7 @@
       "timeout": 900
     },
     "test.ui": {
-      "summary": "UI core tests: layout cases, Yoga oracle fixtures, allocations, speed",
+      "summary": "UI core tests: layout, styles, UXML, packs, allocations, speed",
       "program": "dotnet",
       "args": [
         "run",
@@ -207,6 +207,26 @@
       "program": "artifacts/tests/ui/appcore-ui-tests.exe",
       "args": [],
       "timeout": 300
+    },
+    "ui.tool": {
+      "summary": "Publish the nexus-ui tool (check and pack UXML/USS) for Windows x64 (NativeAOT) into artifacts/tools/nexus-ui",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "tools/UiTool/UiTool.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-p:PublishAot=true",
+        "-o",
+        "artifacts/tools/nexus-ui",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/tools/nexus-ui/nexus-ui.exe"
+      ]
     }
   }
 }

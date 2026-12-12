@@ -3,6 +3,17 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.6.0] — 2026-12-12
+
+### Added
+- UI core, step 3: UXML (`src/AppCore.Ui/Uxml`). A compiler from UXML text to a flat node table with a small XML reader of its own (no System.Xml in builds), errors with line and column. Elements, `name`, `class`, inline `style`, `picking-mode`, `text`, `<Style>` at any level, `<Template>` and `<Instance>`; `src` in every form UI Toolkit writes (`project://database/...`, `/Assets/...`, relative).
+- `Uxml.CloneTree`: builds elements from a compiled document the way UI Toolkit's CloneTree does. Built-in elements get UI Toolkit's classes; project elements are registered by full type name in `UiElementRegistry`; an unknown type becomes a plain element with a warning.
+- `UiAssets`: compiled sheets and documents by project path, `@import` resolved, `unity-theme://default` as the built-in theme, hot-reload invalidation.
+- `UiPack`: binary packs of compiled UI assets for builds; loading copies tables and maps names, nothing is parsed. Values are stored once, only tokens needed at runtime are kept.
+- `nexus-ui` tool (`tools/UiTool`): `check` reports problems in a project's UXML/USS, `pack` writes a pack.
+- Element text and picking mode in the tree; `UiTree.FindByName`.
+- Documentation: `docs/en/ui-uxml.md`.
+
 ## [0.5.0] — 2026-12-12
 
 ### Added
