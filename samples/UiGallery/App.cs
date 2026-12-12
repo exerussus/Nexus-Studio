@@ -75,7 +75,8 @@ internal struct GalleryApp : IApp
     private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
     private static long allocAfterWarmup = -1;
     private static int modeOnDemand, modeContinuous, modeLimited, overlayButton;
-    private static int sound, vibration, volume, quality, nameField, password, count, values, picked, page, big, chosen;
+    private static int sound, vibration, volume, quality, nameField, password, count, values, picked, page, big, chosen, expand, panel;
+    private static readonly int OpenClass = UiNames.Intern("panel--open");
     private static EventReader rowClicks;
     private static readonly int[] Scores = new int[10000];
     private static readonly int OnClass = UiNames.Intern("btn--on");
@@ -184,6 +185,8 @@ internal struct GalleryApp : IApp
         page = tree.FindByName(root, "scroll");
         big = tree.FindByName(root, "big");
         chosen = tree.FindByName(root, "chosen");
+        expand = tree.FindByName(root, "expand");
+        panel = tree.FindByName(root, "panel");
         for (int i = 0; i < Scores.Length; i++)
         {
             Scores[i] = (int)((i * 2654435761u) % 10000);
@@ -340,6 +343,14 @@ internal struct GalleryApp : IApp
 
     private static void Click(int e)
     {
+        if (e == expand)
+        {
+            bool open = !tree.HasClass(panel, OpenClass);
+            tree.EnableClass(panel, OpenClass, open);
+            tree.SetText(expand, open ? "Close the panel" : "Open the panel");
+            return;
+        }
+
         if (tree.HasClass(e, RowClass))
         {
             Span<char> b = Line;

@@ -58,6 +58,8 @@ internal struct ComputedStyle
 
     /// <summary>Font size of the parent (for % font sizes).</summary>
     public float ParentFontSize;
+    /// <summary>Inherited animatable properties declared for this element (bits of UiTransitions.Own*).</summary>
+    public byte OwnText;
 
     public void Init(UiTree t, int parent)
     {
@@ -217,19 +219,19 @@ internal struct ComputedStyle
             case StyleProp.TextOverflow: TextOverflow = (TextOverflow)v.I; break;
             case StyleProp.UnityTextOverflowPosition: TextOverflowPosition = (TextOverflowPosition)v.I; break;
 
-            case StyleProp.Color: Color = v.Color; break;
-            case StyleProp.FontSize: FontSize = v.UX == Unit.Percent ? ParentFontSize * v.X / 100f : v.X; break;
+            case StyleProp.Color: Color = v.Color; OwnText |= UiTransitions.OwnColor; break;
+            case StyleProp.FontSize: FontSize = v.UX == Unit.Percent ? ParentFontSize * v.X / 100f : v.X; OwnText |= UiTransitions.OwnFontSize; break;
             case StyleProp.UnityFont: Font = v.I; break;
             case StyleProp.UnityFontDefinition: FontDefinition = v.I; break;
             case StyleProp.UnityFontStyle: FontStyle = (FontStyle)v.I; break;
             case StyleProp.UnityTextAlign: TextAlign = (TextAnchor)v.I; break;
             case StyleProp.WhiteSpace: WhiteSpace = (WhiteSpace)v.I; break;
             case StyleProp.Visibility: Visibility = (Visibility)v.I; break;
-            case StyleProp.LetterSpacing: LetterSpacing = v.X; break;
-            case StyleProp.WordSpacing: WordSpacing = v.X; break;
-            case StyleProp.UnityParagraphSpacing: ParagraphSpacing = v.X; break;
-            case StyleProp.UnityTextOutlineColor: OutlineColor = v.Color; break;
-            case StyleProp.UnityTextOutlineWidth: OutlineWidth = v.X; break;
+            case StyleProp.LetterSpacing: LetterSpacing = v.X; OwnText |= UiTransitions.OwnLetter; break;
+            case StyleProp.WordSpacing: WordSpacing = v.X; OwnText |= UiTransitions.OwnWord; break;
+            case StyleProp.UnityParagraphSpacing: ParagraphSpacing = v.X; OwnText |= UiTransitions.OwnParagraph; break;
+            case StyleProp.UnityTextOutlineColor: OutlineColor = v.Color; OwnText |= UiTransitions.OwnOutlineColor; break;
+            case StyleProp.UnityTextOutlineWidth: OutlineWidth = v.X; OwnText |= UiTransitions.OwnOutlineWidth; break;
             case StyleProp.TextShadow: Shadow = new TextShadow(v.X, v.Y, v.Z, v.Color, v.J == 1); break;
 
             case StyleProp.Translate:
@@ -411,6 +413,7 @@ internal struct ComputedStyle
     public Change Store(UiTree t, int i)
     {
         Change c = Change.None;
+        t.OwnText[i] = OwnText;
         if (t.Display[i] != Display || t.Position[i] != Position || t.Direction[i] != Direction || t.Wrap[i] != Wrap || t.Justify[i] != Justify ||
             t.AlignItems[i] != AlignItems || t.AlignSelf[i] != AlignSelf || t.AlignContent[i] != AlignContent || t.Overflow[i] != Overflow ||
             !t.Grow[i].Equals(Grow) || !t.Shrink[i].Equals(Shrink) || !Same(t.Basis[i], Basis) || !Same(t.Width[i], Width) ||

@@ -74,6 +74,20 @@
                 </ui:VisualElement>
 
                 <ui:VisualElement class="card">
+                    <ui:Label class="card__title" text="Transitions" />
+                    <ui:Button name="expand" class="btn btn--primary" text="Open the panel" />
+                    <ui:VisualElement name="panel" class="panel">
+                        <ui:VisualElement class="track">
+                            <ui:VisualElement class="ball ball--1" />
+                            <ui:VisualElement class="ball ball--2" />
+                            <ui:VisualElement class="ball ball--3" />
+                        </ui:VisualElement>
+                        <ui:Label class="note" text="Height eases out (layout moves), the dots slide with ease-out-back, -bounce and -elastic." />
+                    </ui:VisualElement>
+                    <ui:Label class="note" text="Buttons fade their colours on hover and shrink when pressed; frames are drawn only while something moves." />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card">
                     <ui:Label class="card__title" text="Boxes" />
                     <ui:VisualElement class="swatches">
                         <ui:VisualElement class="sw sw--round" />

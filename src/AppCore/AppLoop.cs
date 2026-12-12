@@ -498,6 +498,7 @@ public sealed class UiSurface
     internal void UpdateInput(double now)
     {
         Input.Time = now;
+        Tree.Time = now;
         Input.Update();
         if (Input.Animating)
         {
@@ -514,6 +515,10 @@ public sealed class UiSurface
     {
         UiControls.UpdateLists(Tree);
         UiStyle.Update(Tree, Root);
+        if (UiTransitions.Update(Tree))
+        {
+            AppFrame.Animate(0.05); // keep drawing while transitions run; idle again when they end
+        }
     }
 
     internal void ResetTimings() => LayoutUs = BuildUs = 0;

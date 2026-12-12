@@ -3,6 +3,13 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.11.0] — 2026-12-12
+
+### Added
+- USS transitions (`UiTransitions`): colours, opacity, transforms, sizes and positions, margins, paddings, borders, radii, font size and spacing move over `transition-duration` with `transition-delay` and any of UI Toolkit's 23 timing functions; retargeting from the current value, the CSS reversing rule, inherited values flowing to children; events `UiTransitionStart`/`End`/`Cancel`. Frames are drawn only while transitions run; nothing is allocated.
+- UI gallery: buttons, rows, toggles and fields with transitions, an opening panel (height through layout) with eased dots.
+- Documentation: transitions in `docs/en/ui-styles.md`.
+
 ## [0.10.0] — 2026-12-12
 
 ### Added
