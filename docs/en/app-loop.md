@@ -71,3 +71,12 @@ UI gallery, static screen, 10 s (`gallery.idle` and `gallery.busy`), Windows, Na
 | --- | --- | --- | --- |
 | on demand, overlay refreshing once a second | 11 | 11 | 0.16 % |
 | continuous with vsync | 1443 | 1443 | 23.7 % |
+
+POCO C65 (Mali-G52, GLES3, 60 Hz), the same screen, numbers from the overlay:
+
+| Mode | Frames per second | Process CPU |
+| --- | --- | --- |
+| on demand, overlay refreshing once a second | 1 | 1.7–3 % |
+| continuous with vsync | 59 | 46–54 % |
+
+In the continuous mode almost all of it is the swap: the UI work of a frame is about 0.33 ms (styles, layout, draw list) while submitting takes 16–19 ms of driver time.
