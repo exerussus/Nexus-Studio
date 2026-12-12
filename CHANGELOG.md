@@ -3,6 +3,11 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.3.2] — 2026-12-12
+
+### Fixed
+- Prototype: scene time stops while the app is in the background, so animation continues where it was after returning.
+
 ## [0.3.1] — 2026-12-12
 
 ### Fixed

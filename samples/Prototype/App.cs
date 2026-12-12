@@ -33,6 +33,11 @@ internal static unsafe class App
     private static int compositionLen;
     private static uint cube;
 
+    // время сцены стоит, пока приложение в фоне
+    private static double pausedAt = -1;
+    private static double pausedTotal;
+    private static double SceneTime => (pausedAt >= 0 ? pausedAt : Nx.Time()) - pausedTotal;
+
     // кадры и аллокации
     private static double lastTime;
     private static float frameMs;
@@ -182,6 +187,22 @@ internal static unsafe class App
                     Nx.GetInfo(p);
                 }
 
+                break;
+            case NxEventType.Suspend:
+                if (pausedAt < 0)
+                {
+                    pausedAt = Nx.Time();
+                }
+
+                break;
+            case NxEventType.Resume:
+                if (pausedAt >= 0)
+                {
+                    pausedTotal += Nx.Time() - pausedAt;
+                    pausedAt = -1;
+                }
+
+                lastTime = Nx.Time();
                 break;
             case NxEventType.MouseMove:
                 mouseX = e.X;
@@ -349,7 +370,7 @@ internal static unsafe class App
                 Ui.Rect(start, baseline + 4 * s, x - start, 2 * s, Ui.Rgba(255, 214, 102));
             }
 
-            if (focused && ((long)(Nx.Time() * 2) & 1) == 0)
+            if (focused && ((long)(SceneTime * 2) & 1) == 0)
             {
                 Ui.Rect(x + 1 * s, fieldY + 12 * s, 2 * s, fieldH - 24 * s, text);
             }
@@ -389,7 +410,7 @@ internal static unsafe class App
         // проекция под прямоугольник (cubeX, cubeY, cubeW, cubeH): куб всегда целиком в нём
         float w = MathF.Max(info.Width, 1), h = MathF.Max(info.Height, 1);
         float aspect = cubeW / cubeH;
-        float angle = (float)Nx.Time();
+        float angle = (float)SceneTime;
         Matrix4x4 model = Matrix4x4.CreateRotationY(angle * 0.9f) * Matrix4x4.CreateRotationX(angle * 0.5f);
         Matrix4x4 view = Matrix4x4.CreateLookAt(new Vector3(0, 0, 5), Vector3.Zero, Vector3.UnitY);
         float fov = aspect >= 1 ? 40f : 2f * MathF.Atan(MathF.Tan(20f * MathF.PI / 180f) / aspect) * 180f / MathF.PI;
