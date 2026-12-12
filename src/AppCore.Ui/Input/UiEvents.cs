@@ -84,6 +84,40 @@ public readonly struct UiFocusChanged
     }
 }
 
+/// <summary>The selected row of a list changed (Index -1 = none).</summary>
+public readonly struct UiSelectionChanged
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+    public readonly int Index;
+
+    public UiSelectionChanged(UiTree t, int list, int index)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(list);
+        Index = index;
+    }
+
+    public bool Is(UiTree t, int list) => Tree == t.TreeId && Element.Index == list && t.IsAlive(Element);
+}
+
+/// <summary>A row of a list was tapped (also when it was already selected).</summary>
+public readonly struct UiItemClicked
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+    public readonly int Index;
+
+    public UiItemClicked(UiTree t, int list, int index)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(list);
+        Index = index;
+    }
+
+    public bool Is(UiTree t, int list) => Tree == t.TreeId && Element.Index == list && t.IsAlive(Element);
+}
+
 public enum UiPointerKind : byte
 {
     Down = 0,

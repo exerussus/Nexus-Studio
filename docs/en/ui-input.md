@@ -72,3 +72,25 @@ The native core reports the insets covered by a notch, rounded corners and syste
 ## Platform
 
 `IUiPlatform` is what the input needs from the system: start or stop text input with the caret box (the on-screen keyboard and the IME candidate window follow it) and the clipboard. `UiSurface` connects it to the native core.
+
+## Virtualization
+
+**Culling.** The renderer skips a subtree that lies entirely outside the current clip when nothing in it can reach out of its box: elements with `overflow: hidden`, and the rows of a scroll view (direct children of its content container, which are taken to hold their content). A long scroll view draws only what is near the viewport (`UiRenderer.Culled` counts what was skipped, `CullClipped = false` turns it off). Layout still covers every row.
+
+**ListView.** A list of any length made of a few row elements. The content is as tall as all rows (`fixed-item-height` × count); only the rows that fit the viewport, plus two, exist, and they are recycled as the list scrolls: a row that leaves at the top is moved by offset to the bottom and bound to its new index. Scrolling costs no layout and binds only the rows that come into view (about one per frame in a fast fling). 10 000 rows cost about a dozen rows of elements.
+
+The data stays with the app. Two function pointers connect it: `make` builds the content of a new row once, `bind` fills a row with the data of an index.
+
+```csharp
+static void Make(UiTree t, int list, int row) { /* add labels, icons... under row */ }
+static void Bind(UiTree t, int list, int row, int index) { t.SetTextChars(t.FirstChild[row], Names[index]); }
+
+UiControls.SetListItems(tree, list, Names.Length, &Make, &Bind);
+UiControls.SetListCount(tree, list, newCount);   // the data grew or shrank
+UiControls.RefreshList(tree, list);              // the data changed: visible rows are bound again
+UiControls.ScrollToIndex(tree, list, 500);
+```
+
+UXML: `<ui:ListView fixed-item-height="44" show-alternating-row-backgrounds="ContentOnly" selection-type="Single" />`. Rows have UI Toolkit's classes (`unity-collection-view__item`, `unity-list-view__item`, `--alternative-background`, `--selected`). A tap selects a row (`UiSelectionChanged`) and reports it (`UiItemClicked`, also for the selected one); the selection follows the index, not the recycled element. Rows of different heights are not supported yet.
+
+Two code-owned properties make this possible and are available to any element: `UiTree.SetFixedSize` (a size styles do not override, like an inline style) and `UiTree.SetHidden` (laid out, not drawn or picked).

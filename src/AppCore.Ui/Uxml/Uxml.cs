@@ -34,6 +34,7 @@ public sealed class UiElementRegistry
         r.Register("Slider", UiControls.SliderFactory(false));
         r.Register("SliderInt", UiControls.SliderFactory(true));
         r.Register("ScrollView", UiControls.ScrollViewFactory());
+        r.Register("ListView", UiControls.ListViewFactory());
         // Screen layers: full-size containers; the safe one keeps its content out of the notch and system bars.
         r.Register("NexusStudio.AppCore.Ui.FullLayer", Layer(false));
         r.Register("NexusStudio.AppCore.Ui.SafeLayer", Layer(true));

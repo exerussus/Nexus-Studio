@@ -20,6 +20,7 @@ internal static class Program
         RenderTests.Register();
         LoopTests.Register();
         InputTests.Register();
+        InputTests.RegisterLists();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)

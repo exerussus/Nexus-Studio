@@ -3,6 +3,14 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.10.0] — 2026-12-12
+
+### Added
+- UI virtualization. `ListView` (`<ui:ListView>`, `UiControls.SetListItems`): rows of a fixed height recycled while the list scrolls, bound to the app's data by index through `make`/`bind` function pointers; selection (`UiSelectionChanged`), taps (`UiItemClicked`), alternating rows, `ScrollToIndex`. 10 000 rows cost about a dozen rows of elements; scrolling binds only the rows that come into view and allocates nothing.
+- Culling: subtrees outside the clip are not drawn (scroll view rows and `overflow: hidden` elements); `UiRenderer.Culled`, `UiRenderer.CullClipped`.
+- `UiTree.SetFixedSize` (a size styles do not override) and `UiTree.SetHidden` (laid out, not drawn or picked).
+- UI gallery: a 10 000-row list.
+
 ## [0.9.0] — 2026-12-12
 
 ### Added

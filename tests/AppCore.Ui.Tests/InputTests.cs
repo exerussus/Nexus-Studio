@@ -17,9 +17,17 @@ internal static class InputTests
 
         public void Frame()
         {
+            UiControls.UpdateLists(T);
             UiStyle.Update(T, Root);
             UiLayout.Run(T, Root, W, H, 1);
-            UiControls.AfterLayout(T);
+            if (UiControls.AfterLayout(T))
+            {
+                UiControls.UpdateLists(T);
+                UiStyle.Update(T, Root);
+                UiLayout.Run(T, Root, W, H, 1);
+                UiControls.AfterLayout(T);
+            }
+
             Input.Update();
         }
 
@@ -485,6 +493,174 @@ internal static class InputTests
                 Events<UiValueChanged>.Unsubscribe(ref values);
                 Events<UiTextChanged>.Unsubscribe(ref texts);
             }
+        });
+    }
+
+    // ---- list view data: a static table, as an app keeps it
+    private static readonly int[] Values = new int[10000];
+    private static int binds;
+
+    private static void MakeRow(UiTree t, int list, int row)
+    {
+        int label = t.Create();
+        t.AddClass(label, "unity-text-element");
+        t.AddClass(label, "unity-label");
+        t.HasMeasure[label] = true;
+        t.Measure ??= UiText.Measure;
+        t.AppendChild(row, label);
+    }
+
+    private static void BindRow(UiTree t, int list, int row, int index)
+    {
+        Span<char> b = stackalloc char[24];
+        "Row ".AsSpan().CopyTo(b);
+        Values[index].TryFormat(b.Slice(4), out int n);
+        t.SetTextChars(t.FirstChild[row], b.Slice(0, 4 + n));
+        binds++;
+    }
+
+    public static void RegisterLists()
+    {
+        Program.Add("list view: a pool of rows covers the viewport, rows are recycled and rebound while scrolling", () =>
+        {
+            for (int i = 0; i < Values.Length; i++)
+            {
+                Values[i] = i;
+            }
+
+            Screen s = Make("", "<ui:ListView name=\"lv\" fixed-item-height=\"40\" show-alternating-row-backgrounds=\"ContentOnly\" style=\"height: 200px; width: 300px;\" />");
+            UiTree t = s.T;
+            int lv = s.Find("lv");
+            int before = t.AliveCount;
+            unsafe
+            {
+                UiControls.SetListItems(t, lv, Values.Length, &MakeRow, &BindRow);
+            }
+
+            s.Frame();
+            ref UiListState st = ref t.Lists[t.ControlSlot[lv]];
+            ref UiScrollState sv = ref t.ScrollViews[t.ControlSlot[st.Scroll]];
+            Assert.True(st.PoolCount == 7, "200 / 40 + 2 rows: " + st.PoolCount);
+            Assert.True(t.AliveCount - before == 14, "two elements per row, nothing else: " + (t.AliveCount - before));
+            Assert.Near(10000 * 40 - 200, sv.MaxY, "content as tall as all rows", 1);
+            Assert.True(t.TextOf(t.FirstChild[st.Pool[0]]).SequenceEqual("Row 0"), "first row bound");
+            Assert.True(t.HasClass(st.Pool[1], "unity-collection-view__item--alternative-background"), "odd rows alternate");
+
+            // one row down: one bind
+            binds = 0;
+            UiControls.ScrollTo(t, st.Scroll, 0, 40);
+            s.Frame();
+            Assert.True(binds == 1, "one row rebound, got " + binds);
+            // far away: the rows show the right indices at the right places
+            UiControls.ScrollToIndex(t, lv, 5000);
+            s.Frame();
+            int top = UiHit.Pick(t, s.Root, 150, 10);
+            int row = top;
+            while (row >= 0 && !t.HasClass(row, "unity-list-view__item"))
+            {
+                row = t.Parent[row];
+            }
+
+            Assert.True(row >= 0 && UiControls.IndexOfRow(t, lv, row) == 5000, "row 5000 at the top: " + (row >= 0 ? UiControls.IndexOfRow(t, lv, row) : -2));
+            Assert.True(t.TextOf(t.FirstChild[row]).SequenceEqual("Row 5000"), "bound text");
+
+            // tap selects; the selection follows the index, not the element
+            EventReader sel = Events<UiSelectionChanged>.Subscribe();
+            EventReader items = Events<UiItemClicked>.Subscribe();
+            try
+            {
+                s.Tap(150, 50);
+                Assert.True(UiControls.GetSelectedIndex(t, lv) == 5001, "selected 5001: " + UiControls.GetSelectedIndex(t, lv));
+                Assert.True(Events<UiSelectionChanged>.Read(sel).Count == 1 && Events<UiItemClicked>.Read(items).Count == 1, "events");
+                UiControls.ScrollToIndex(t, lv, 100);
+                s.Frame();
+                int selectedRows = 0;
+                for (int k = 0; k < st.PoolCount; k++)
+                {
+                    selectedRows += t.HasClass(st.Pool[k], "unity-collection-view__item--selected") ? 1 : 0;
+                }
+
+                Assert.True(selectedRows == 0, "no recycled row keeps the selection");
+                UiControls.ScrollToIndex(t, lv, 5000);
+                s.Frame();
+                selectedRows = 0;
+                for (int k = 0; k < st.PoolCount; k++)
+                {
+                    selectedRows += t.HasClass(st.Pool[k], "unity-collection-view__item--selected") && st.Bound[k] == 5001 ? 1 : 0;
+                }
+
+                Assert.True(selectedRows == 1, "the selection is back with its row");
+            }
+            finally
+            {
+                Events<UiSelectionChanged>.Unsubscribe(ref sel);
+                Events<UiItemClicked>.Unsubscribe(ref items);
+            }
+
+            // fewer rows than the pool: the rest are hidden
+            UiControls.SetListCount(t, lv, 3);
+            s.Frame();
+            int visible = 0;
+            for (int k = 0; k < st.PoolCount; k++)
+            {
+                visible += t.Hidden[st.Pool[k]] ? 0 : 1;
+            }
+
+            Assert.True(visible == 3 && sv.Y == 0, "3 rows shown, scroll back at the top: " + visible + ", " + sv.Y);
+
+            // flinging through 10 000 rows allocates nothing
+            UiControls.SetListCount(t, lv, Values.Length);
+            s.Frame();
+            var list = new UiDrawList();
+            var r = new UiRenderer();
+            void Fling()
+            {
+                s.Input.PointerDown(150, 180, 1, true);
+                for (int k = 1; k < 20; k++)
+                {
+                    s.Input.Time += 0.016;
+                    s.Input.PointerMove(150, 180 - k * 9);
+                    s.Frame();
+                }
+
+                s.Input.PointerUp(150, 9, 1, true);
+                for (int k = 0; k < 60; k++)
+                {
+                    s.Tick(0.016);
+                    r.Build(t, s.Root, list);
+                }
+            }
+
+            Fling();
+            long a0 = GC.GetAllocatedBytesForCurrentThread();
+            binds = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                Fling();
+            }
+
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - a0;
+            Assert.True(bytes == 0, "allocated " + bytes);
+            Assert.True(binds > 20 && sv.Y > 2000, "rows were recycled while flinging: " + binds + " binds, y " + sv.Y);
+        });
+
+        Program.Add("scroll view: rows outside the viewport are not drawn", () =>
+        {
+            var rows = new StringBuilder();
+            for (int i = 0; i < 200; i++)
+            {
+                rows.Append("<ui:Label class=\"r\" text=\"Row\" />");
+            }
+
+            Screen s = Make(".r { height: 20px; background-color: red; }", "<ui:ScrollView style=\"height: 100px;\">" + rows + "</ui:ScrollView>");
+            var list = new UiDrawList();
+            var r = new UiRenderer();
+            r.Build(s.T, s.Root, list);
+            int culled = list.QuadCount;
+            Assert.True(r.Culled >= 190, "rows culled: " + r.Culled);
+            r.CullClipped = false;
+            r.Build(s.T, s.Root, list);
+            Assert.True(list.QuadCount > culled * 10, "without culling every row is drawn: " + list.QuadCount + " vs " + culled);
         });
     }
 

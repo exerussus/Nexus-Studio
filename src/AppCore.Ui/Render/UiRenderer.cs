@@ -82,6 +82,29 @@ public sealed class UiRenderer
     public IUiImages? Images { get; set; }
     /// <summary>Elements drawn by the last <see cref="Build"/>.</summary>
     public int Drawn { get; private set; }
+    /// <summary>Subtrees skipped by the last <see cref="Build"/> because they were outside the clip.</summary>
+    public int Culled { get; private set; }
+    /// <summary>Skip subtrees outside the clip: scroll view rows and overflow: hidden elements (on by default).</summary>
+    public bool CullClipped { get; set; } = true;
+
+    /// <summary>A direct child of a scroll view's content container.</summary>
+    private static bool IsScrollRow(UiTree t, int e)
+    {
+        int content = t.Parent[e];
+        if (content < 0)
+        {
+            return false;
+        }
+
+        int viewport = t.Parent[content];
+        if (viewport < 0)
+        {
+            return false;
+        }
+
+        int owner = t.ControlOwner[viewport];
+        return owner >= 0 && t.Control[owner] == UiControl.ScrollView && t.ScrollViews[t.ControlSlot[owner]].Content == content;
+    }
 
     public static uint Pack(Color4 c, float opacity)
     {
@@ -102,6 +125,7 @@ public sealed class UiRenderer
         }
 
         Drawn = 0;
+        Culled = 0;
         var clip = new Clip { W = -1 };
         int parent = t.Parent[root];
         UiAffine m = UiAffine.Scale(Scale);
@@ -120,7 +144,7 @@ public sealed class UiRenderer
 
     private void Visit(UiTree t, int e, UiAffine parentM, float parentOpacity, Clip clip, UiDrawList list)
     {
-        if (t.Display[e] == Display.None)
+        if (t.Display[e] == Display.None || t.Hidden[e])
         {
             return;
         }
@@ -139,6 +163,18 @@ public sealed class UiRenderer
         if (HasTransform(t, e))
         {
             m = m.Then(Local(t, e, w, h));
+        }
+
+        // culling: a subtree entirely outside the clip is skipped when nothing in it can reach out of its box
+        // (overflow: hidden), and for the rows of a scroll view, which are taken to hold their content
+        if (clip.W >= 0 && CullClipped && (t.Overflow[e] == Overflow.Hidden || IsScrollRow(t, e)))
+        {
+            Clip b = Bounds(m, 0, 0, w, h);
+            if (b.X >= clip.X + clip.W || b.Y >= clip.Y + clip.H || b.X + b.W <= clip.X || b.Y + b.H <= clip.Y)
+            {
+                Culled++;
+                return;
+            }
         }
 
         if (t.Visibility[e] == Visibility.Visible)

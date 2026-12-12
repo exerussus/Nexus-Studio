@@ -163,6 +163,12 @@ public static class UiLayout
     /// <summary>Yoga's processed dimension: when min and max are equal, that value is the size.</summary>
     private static Length Processed(UiTree t, int i, bool width)
     {
+        float fixedSize = width ? t.FixedWidth[i] : t.FixedHeight[i];
+        if (!float.IsNaN(fixedSize))
+        {
+            return Length.Px(fixedSize);
+        }
+
         Length max = width ? t.MaxWidth[i] : t.MaxHeight[i];
         Length min = width ? t.MinWidth[i] : t.MinHeight[i];
         if (!max.IsAuto && max.Unit == min.Unit && Math.Abs(max.Value - min.Value) < 0.0001f)

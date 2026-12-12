@@ -363,6 +363,13 @@ public sealed class UiInput
             return;
         }
 
+        int owner = t.ControlOwner[element];
+        if (owner >= 0 && owner != element && t.Control[owner] == UiControl.ListView)
+        {
+            UiControls.ClickRow(t, owner, element);
+            return;
+        }
+
         Events<UiClick>.Write(new UiClick(t, element, x, y));
     }
 

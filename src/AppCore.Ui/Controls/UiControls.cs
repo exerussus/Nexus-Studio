@@ -12,6 +12,7 @@ public enum UiControl : byte
     Slider = 3,
     TextField = 4,
     ScrollView = 5,
+    ListView = 6,
 }
 
 public enum UiScrollMode : byte
@@ -125,7 +126,7 @@ public sealed partial class UiTree
 /// row in a state table of the tree. Behaviour lives in <see cref="UiInput"/>; placement after layout (dragger,
 /// scroll offset, text scroll) in <see cref="AfterLayout"/>.
 /// </summary>
-public static class UiControls
+public static partial class UiControls
 {
     private static readonly int VisualElementType = UiNames.Intern("VisualElement");
     private static readonly int LabelType = UiNames.Intern("Label");
@@ -509,8 +510,10 @@ public static class UiControls
     /// <summary>
     /// Places what depends on laid-out sizes: slider draggers, scroll limits and offsets, the text scroll that keeps
     /// the caret visible. Call after <see cref="UiLayout.Run"/> and before drawing. Loops over controls only.
+    /// Returns true when a list view needs more rows for its viewport: then run <see cref="UpdateLists"/>, styles,
+    /// layout and this again (happens on the first layout and when a list grows).
     /// </summary>
-    public static void AfterLayout(UiTree t)
+    public static bool AfterLayout(UiTree t)
     {
         bool changed = t.Changed;
         for (int i = 0; i < t.SliderCount; i++)
@@ -575,6 +578,7 @@ public static class UiControls
 
         // placement after layout is part of the frame being drawn, not a new change
         t.Changed = changed;
+        return ListsNeedRows(t);
     }
 
     private static float Margins(UiTree t, int e, bool horizontal)
