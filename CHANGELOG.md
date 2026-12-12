@@ -3,6 +3,11 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.3.1] — 2026-12-12
+
+### Fixed
+- Prototype layout on narrow (portrait) screens: the title and stats shrink to fit, the counter moves under the button, the text field and the hint fit the width (the hint wraps), the cube is drawn in the free area and moves above the on-screen keyboard.
+
 ## [0.3.0] — 2026-12-12
 
 ### Added

@@ -61,6 +61,41 @@ internal static class Ui
         return w;
     }
 
+    /// <summary>Text wrapped at word boundaries within maxWidth; returns the baseline of the last line.</summary>
+    public static float TextWrapped(ReadOnlySpan<char> s, float x, float baseline, float maxWidth, float size, float lineHeight, uint color)
+    {
+        float space = Measure(" ", size);
+        float cx = 0;
+        while (!s.IsEmpty)
+        {
+            int cut = s.IndexOf(' ');
+            ReadOnlySpan<char> word = cut < 0 ? s : s[..cut];
+            s = cut < 0 ? ReadOnlySpan<char>.Empty : s[(cut + 1)..];
+            float w = Measure(word, size);
+            if (cx > 0 && cx + space + w > maxWidth)
+            {
+                baseline += lineHeight;
+                cx = 0;
+            }
+            else if (cx > 0)
+            {
+                cx += space;
+            }
+
+            Text(word, x + cx, baseline, size, color);
+            cx += w;
+        }
+
+        return baseline;
+    }
+
+    /// <summary>The size at which the text fits maxWidth, but not larger than size.</summary>
+    public static float Fit(ReadOnlySpan<char> s, float size, float maxWidth)
+    {
+        float w = Measure(s, size);
+        return w > maxWidth && w > 0 ? size * maxWidth / w : size;
+    }
+
     /// <summary>Baseline that centers a line of text vertically in a box.</summary>
     public static float CenterBaseline(float top, float height, float size) => top + height * 0.5f + size * 0.35f;
 

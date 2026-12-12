@@ -49,6 +49,7 @@ internal static unsafe class App
     // поле ввода: где оно на экране в этом кадре
     private static float fieldX, fieldY, fieldW, fieldH;
     private static float buttonX, buttonY, buttonW, buttonH;
+    private static float cubeX, cubeY, cubeW, cubeH;
 
     public static int Run()
     {
@@ -276,19 +277,27 @@ internal static unsafe class App
     private static void DrawUi()
     {
         float s = info.UiScale > 0 ? info.UiScale : 1;
+        float screenW = info.Width, screenH = info.Height;
         float pad = 24 * s;
+        float contentW = MathF.Min(screenW - 2 * pad, 640 * s);
         uint text = Ui.Rgba(232, 234, 240);
         uint dim = Ui.Rgba(140, 146, 160);
         uint accent = Ui.Rgba(59, 110, 245);
 
-        // заголовок и строка статистики
-        Ui.Text("Nexus Studio — прототип", pad, pad + 30 * s, 30 * s, text);
-        Ui.Text(StatsLine(), pad, pad + 58 * s, 16 * s, dim);
+        // заголовок ужимается до ширины экрана, строка статистики — тоже
+        ReadOnlySpan<char> title = "Nexus Studio — прототип";
+        float titleSize = Ui.Fit(title, 30 * s, contentW);
+        float y = pad + titleSize;
+        Ui.Text(title, pad, y, titleSize, text);
+        ReadOnlySpan<char> stats = StatsLine();
+        float statsSize = Ui.Fit(stats, 16 * s, contentW);
+        y += 10 * s + statsSize * 1.2f;
+        Ui.Text(stats, pad, y, statsSize, dim);
 
-        // кнопка
+        // кнопка; счётчик справа, а если не помещается — под ней
         buttonX = pad;
-        buttonY = pad + 90 * s;
-        buttonW = 240 * s;
+        buttonY = y + 28 * s;
+        buttonW = MathF.Min(240 * s, contentW);
         buttonH = 56 * s;
         bool hover = Ui.Inside(mouseX, mouseY, buttonX, buttonY, buttonW, buttonH);
         uint bg = buttonPressed && hover ? Ui.Rgba(40, 82, 200) : hover ? Ui.Rgba(84, 132, 255) : accent;
@@ -297,18 +306,28 @@ internal static unsafe class App
         float lw = Ui.Measure(label, 22 * s);
         Ui.Text(label, buttonX + (buttonW - lw) * 0.5f, Ui.CenterBaseline(buttonY, buttonH, 22 * s), 22 * s, Ui.Rgba(255, 255, 255));
 
-        // счётчик
         Span<char> count = Line;
         "Нажатий: ".AsSpan().CopyTo(count);
         int len = 9;
         clicks.TryFormat(count[len..], out int w, default, CultureInfo.InvariantCulture);
         len += w;
-        Ui.Text(count[..len], buttonX + buttonW + 20 * s, Ui.CenterBaseline(buttonY, buttonH, 20 * s), 20 * s, text);
+        float countSize = 20 * s;
+        float countW = Ui.Measure(count[..len], countSize);
+        y = buttonY + buttonH;
+        if (buttonX + buttonW + 20 * s + countW <= pad + contentW)
+        {
+            Ui.Text(count[..len], buttonX + buttonW + 20 * s, Ui.CenterBaseline(buttonY, buttonH, countSize), countSize, text);
+        }
+        else
+        {
+            y += 12 * s + countSize;
+            Ui.Text(count[..len], pad, y, countSize, text);
+        }
 
-        // поле ввода
+        // поле ввода во всю доступную ширину
         fieldX = pad;
-        fieldY = buttonY + buttonH + 28 * s;
-        fieldW = 460 * s;
+        fieldY = y + 28 * s;
+        fieldW = MathF.Min(460 * s, contentW);
         fieldH = 52 * s;
         bool fieldHover = Ui.Inside(mouseX, mouseY, fieldX, fieldY, fieldW, fieldH);
         Ui.Rect(fieldX, fieldY, fieldW, fieldH, focused ? accent : fieldHover ? Ui.Rgba(90, 96, 112) : Ui.Rgba(58, 63, 75), 10 * s);
@@ -336,24 +355,59 @@ internal static unsafe class App
             }
         }
 
-        Ui.Text("Кириллица, латиница и IME: ввод через системную клавиатуру.", pad, fieldY + fieldH + 32 * s, 16 * s, dim);
+        float hint = 16 * s;
+        y = Ui.TextWrapped("Кириллица, латиница и IME: ввод через системную клавиатуру.", pad, fieldY + fieldH + 32 * s, contentW, hint, hint * 1.4f, dim);
+
+        // куб: справа от интерфейса на широком экране, под ним — на узком;
+        // пока открыта экранная клавиатура, нижняя часть экрана занята (на телефоне примерно 45 %)
+        float contentBottom = y + 24 * s;
+        bool portrait = screenH > screenW;
+        float bottom = portrait && focused ? screenH * 0.55f : screenH - pad;
+        if (!portrait && pad + contentW + 200 * s < screenW)
+        {
+            cubeX = pad + contentW;
+            cubeY = 0;
+            cubeW = screenW - cubeX;
+            cubeH = screenH;
+        }
+        else
+        {
+            cubeX = 0;
+            cubeY = contentBottom;
+            cubeW = screenW;
+            cubeH = MathF.Max(bottom - contentBottom, 1);
+        }
     }
 
     private static int BuildMeshes()
     {
-        float aspect = info.Height > 0 ? (float)info.Width / info.Height : 1;
+        if (cube == 0 || cubeH < 40 || cubeW < 40)
+        {
+            return 0;
+        }
+
+        // проекция под прямоугольник (cubeX, cubeY, cubeW, cubeH): куб всегда целиком в нём
+        float w = MathF.Max(info.Width, 1), h = MathF.Max(info.Height, 1);
+        float aspect = cubeW / cubeH;
         float angle = (float)Nx.Time();
-        Vector3 offset = aspect >= 1 ? new Vector3(1.7f, 0, 0) : new Vector3(0, -1.3f, 0);
-        Matrix4x4 model = Matrix4x4.CreateRotationY(angle * 0.9f) * Matrix4x4.CreateRotationX(angle * 0.5f) * Matrix4x4.CreateTranslation(offset);
+        Matrix4x4 model = Matrix4x4.CreateRotationY(angle * 0.9f) * Matrix4x4.CreateRotationX(angle * 0.5f);
         Matrix4x4 view = Matrix4x4.CreateLookAt(new Vector3(0, 0, 5), Vector3.Zero, Vector3.UnitY);
-        Matrix4x4 proj = Matrix4x4.CreatePerspectiveFieldOfView(50f * MathF.PI / 180f, aspect, 0.1f, 50f);
+        float fov = aspect >= 1 ? 40f : 2f * MathF.Atan(MathF.Tan(20f * MathF.PI / 180f) / aspect) * 180f / MathF.PI;
+        Matrix4x4 proj = Matrix4x4.CreatePerspectiveFieldOfView(fov * MathF.PI / 180f, aspect, 0.1f, 50f);
+        float cx = (cubeX + cubeW * 0.5f) / w * 2f - 1f;
+        float cy = 1f - (cubeY + cubeH * 0.5f) / h * 2f;
+        var toRect = new Matrix4x4(
+            cubeW / w, 0, 0, 0,
+            0, cubeH / h, 0, 0,
+            0, 0, 1, 0,
+            cx, cy, 0, 1);
         ref NxMeshDraw d = ref Meshes[0];
         d.Mesh = cube;
         d.Model = model;
-        d.Mvp = model * view * proj;
+        d.Mvp = model * view * proj * toRect;
         d.Color = new Vector4(0.95f, 0.58f, 0.2f, 1);
         d.Light = new Vector4(Vector3.Normalize(new Vector3(0.4f, 0.8f, 0.6f)), 0.22f);
-        return cube != 0 ? 1 : 0;
+        return 1;
     }
 
     private static ReadOnlySpan<char> StatsLine()
