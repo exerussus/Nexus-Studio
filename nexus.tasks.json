@@ -254,7 +254,8 @@
       "env": {
         "NX_FRAMES": "300",
         "NX_VSYNC": "0",
-        "NX_CAPTURE": "artifacts/uigallery/capture.bmp"
+        "NX_CAPTURE": "artifacts/uigallery/capture.bmp",
+        "NX_MODE": "continuous"
       },
       "timeout": 120
     },
@@ -266,7 +267,8 @@
         "NX_FRAMES": "120",
         "NX_VSYNC": "0",
         "NX_HOVER": "85,434",
-        "NX_CAPTURE": "artifacts/uigallery/capture-hover.bmp"
+        "NX_CAPTURE": "artifacts/uigallery/capture-hover.bmp",
+        "NX_OVERLAY": "1"
       },
       "timeout": 120
     },
@@ -288,6 +290,28 @@
       "outputs": [
         "artifacts/uigallery/nexus-uigallery.apk"
       ]
+    },
+    "gallery.idle": {
+      "summary": "Idle cost of the UI gallery: 10 s on a static screen in the on-demand mode with the live stats overlay (one frame per second)",
+      "program": "artifacts/uigallery/win-x64/uigallery.exe",
+      "args": [],
+      "env": {
+        "NX_SECONDS": "10",
+        "NX_MODE": "ondemand",
+        "NX_OVERLAY": "1",
+        "NX_CAPTURE": "artifacts/uigallery/capture-idle.bmp"
+      },
+      "timeout": 60
+    },
+    "gallery.busy": {
+      "summary": "The same 10 s in the continuous mode with vsync, for comparison with gallery.idle",
+      "program": "artifacts/uigallery/win-x64/uigallery.exe",
+      "args": [],
+      "env": {
+        "NX_SECONDS": "10",
+        "NX_MODE": "continuous"
+      },
+      "timeout": 60
     }
   }
 }

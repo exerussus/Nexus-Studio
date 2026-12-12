@@ -3,6 +3,18 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.8.0] — 2026-12-12
+
+### Added
+- App loop (`src/AppCore`, `NexusStudio.AppCore`): sleeps in `nx_wait` until something happens and draws only when the frame policy says so. Modes `OnDemand` (default: frames only for UI changes, requests, animations and timers), `Continuous`, `Limited` and `Manual`; a frame-rate cap, runtime vsync, a background policy (`Sleep` or `Tick`), timers (`AppFrame.WakeAt`) and wake-ups from other threads. Apps are structs called through a generic constraint; the loop allocates nothing.
+- Counters of the loop (`AppFrame.Stats`): frames, wake-ups, events, time asleep, process CPU, allocations, stage timings and the reason of each frame.
+- `NexusStudio.AppCore.Overlay`, the first optional module: an on-screen panel with the counters.
+- `Events<T>` (`src/AppCore.Base`): typed event streams with a cursor per reader, batch reads, posting from other threads; nothing is stored without readers, no allocations in steady state.
+- Native core: `nx_wait` (sleep until an event or a timeout), `nx_wake` (from any thread), `nx_set_vsync`, window exposed and focus events, mouse wheel, `NX_INIT_RUN_WHILE_PAUSED` for Android.
+- `UiTree.Changed`: set only by visible changes, so a hover that no rule styles draws nothing.
+- UI gallery on the new loop, with buttons for the frame modes and the overlay; tasks `gallery.idle` and `gallery.busy`.
+- Documentation: `docs/en/app-loop.md`.
+
 ## [0.7.0] — 2026-12-12
 
 ### Added

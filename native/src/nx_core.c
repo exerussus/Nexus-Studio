@@ -47,6 +47,7 @@ static struct {
     SDL_Window* window;
     int width, height;
     bool vsync;
+    uint32_t wake_event;
     uint64_t t0;
 #if defined(SOKOL_D3D11)
     ID3D11Device* device;
@@ -320,11 +321,13 @@ int32_t nx_init(const nx_desc* desc) {
     if (nx.ready) return 0;
     nx.t0 = SDL_GetTicksNS();
     SDL_SetMainReady();
+    if (desc && (desc->flags & NX_INIT_RUN_WHILE_PAUSED)) SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         SDL_Log("nx: SDL_Init failed: %s", SDL_GetError());
         return 1;
     }
     nx.vsync = desc ? desc->vsync != 0 : true;
+    nx.wake_event = SDL_RegisterEvents(1);
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #if !defined(SOKOL_D3D11)
     flags |= SDL_WINDOW_OPENGL;
@@ -461,66 +464,121 @@ static void nx_copy_text(char* dst, const char* src) {
     dst[n] = 0;
 }
 
-int32_t nx_poll(nx_event* events, int32_t max) {
-    if (!nx.ready || !events || max <= 0) return 0;
-    int32_t count = 0;
-    float density = SDL_GetWindowPixelDensity(nx.window);
+/* Translates one SDL event; false for events the engine does not report. */
+static bool nx_translate(const SDL_Event* ev, nx_event* o, float density) {
+    const SDL_Event e = *ev;
+    memset(o, 0, sizeof(*o));
+    switch (e.type) {
+        case SDL_EVENT_QUIT:
+            o->type = NX_EV_QUIT;
+            return true;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            nx_update_size();
+            nx_device_resize();
+            o->type = NX_EV_RESIZE;
+            o->x = (float)nx.width;
+            o->y = (float)nx.height;
+            return true;
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_SHOWN:
+            o->type = NX_EV_EXPOSED;
+            return true;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            o->type = NX_EV_FOCUS_GAINED;
+            return true;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            o->type = NX_EV_FOCUS_LOST;
+            return true;
+        case SDL_EVENT_MOUSE_MOTION:
+            o->type = NX_EV_MOUSE_MOVE;
+            o->x = e.motion.x * density;
+            o->y = e.motion.y * density;
+            return true;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            o->type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? NX_EV_MOUSE_DOWN : NX_EV_MOUSE_UP;
+            o->button = e.button.button;
+            o->x = e.button.x * density;
+            o->y = e.button.y * density;
+            return true;
+        case SDL_EVENT_MOUSE_WHEEL:
+            o->type = NX_EV_MOUSE_WHEEL;
+            o->x = e.wheel.mouse_x * density;
+            o->y = e.wheel.mouse_y * density;
+            o->wheel_x = e.wheel.x;
+            o->wheel_y = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y;
+            return true;
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP:
+            o->type = e.type == SDL_EVENT_KEY_DOWN ? NX_EV_KEY_DOWN : NX_EV_KEY_UP;
+            o->key = (int32_t)e.key.key;
+            o->mods = e.key.mod;
+            o->button = e.key.repeat ? 1 : 0;
+            return true;
+        case SDL_EVENT_TEXT_INPUT:
+            o->type = NX_EV_TEXT_INPUT;
+            nx_copy_text(o->text, e.text.text);
+            return true;
+        case SDL_EVENT_TEXT_EDITING:
+            o->type = NX_EV_TEXT_EDITING;
+            nx_copy_text(o->text, e.edit.text);
+            o->edit_start = e.edit.start;
+            o->edit_length = e.edit.length;
+            return true;
+        case SDL_EVENT_DID_ENTER_BACKGROUND:
+            o->type = NX_EV_SUSPEND;
+            return true;
+        case SDL_EVENT_WILL_ENTER_FOREGROUND:
+            o->type = NX_EV_RESUME;
+            return true;
+        default:
+            if (nx.wake_event != 0 && e.type == nx.wake_event) {
+                o->type = NX_EV_WAKE;
+                return true;
+            }
+            return false;
+    }
+}
+
+static int32_t nx_drain(nx_event* events, int32_t count, int32_t max, float density) {
     SDL_Event e;
     while (count < max && SDL_PollEvent(&e)) {
-        nx_event* o = &events[count];
-        memset(o, 0, sizeof(*o));
-        switch (e.type) {
-            case SDL_EVENT_QUIT:
-                o->type = NX_EV_QUIT;
-                break;
-            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                nx_update_size();
-                nx_device_resize();
-                o->type = NX_EV_RESIZE;
-                o->x = (float)nx.width;
-                o->y = (float)nx.height;
-                break;
-            case SDL_EVENT_MOUSE_MOTION:
-                o->type = NX_EV_MOUSE_MOVE;
-                o->x = e.motion.x * density;
-                o->y = e.motion.y * density;
-                break;
-            case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            case SDL_EVENT_MOUSE_BUTTON_UP:
-                o->type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? NX_EV_MOUSE_DOWN : NX_EV_MOUSE_UP;
-                o->button = e.button.button;
-                o->x = e.button.x * density;
-                o->y = e.button.y * density;
-                break;
-            case SDL_EVENT_KEY_DOWN:
-            case SDL_EVENT_KEY_UP:
-                o->type = e.type == SDL_EVENT_KEY_DOWN ? NX_EV_KEY_DOWN : NX_EV_KEY_UP;
-                o->key = (int32_t)e.key.key;
-                o->mods = e.key.mod;
-                o->button = e.key.repeat ? 1 : 0;
-                break;
-            case SDL_EVENT_TEXT_INPUT:
-                o->type = NX_EV_TEXT_INPUT;
-                nx_copy_text(o->text, e.text.text);
-                break;
-            case SDL_EVENT_TEXT_EDITING:
-                o->type = NX_EV_TEXT_EDITING;
-                nx_copy_text(o->text, e.edit.text);
-                o->edit_start = e.edit.start;
-                o->edit_length = e.edit.length;
-                break;
-            case SDL_EVENT_DID_ENTER_BACKGROUND:
-                o->type = NX_EV_SUSPEND;
-                break;
-            case SDL_EVENT_WILL_ENTER_FOREGROUND:
-                o->type = NX_EV_RESUME;
-                break;
-            default:
-                continue;
-        }
-        count++;
+        if (nx_translate(&e, &events[count], density)) count++;
     }
     return count;
+}
+
+int32_t nx_poll(nx_event* events, int32_t max) {
+    if (!nx.ready || !events || max <= 0) return 0;
+    return nx_drain(events, 0, max, SDL_GetWindowPixelDensity(nx.window));
+}
+
+int32_t nx_wait(nx_event* events, int32_t max, int32_t timeout_ms) {
+    if (!nx.ready || !events || max <= 0) return 0;
+    float density = SDL_GetWindowPixelDensity(nx.window);
+    int32_t count = 0;
+    if (timeout_ms != 0) {
+        SDL_Event e;
+        if (SDL_WaitEventTimeout(&e, timeout_ms < 0 ? -1 : timeout_ms) && nx_translate(&e, &events[0], density)) count = 1;
+    }
+    return nx_drain(events, count, max, density);
+}
+
+void nx_wake(void) {
+    if (nx.wake_event == 0) return;
+    SDL_Event e;
+    SDL_zero(e);
+    e.type = nx.wake_event;
+    SDL_PushEvent(&e);
+}
+
+void nx_set_vsync(int32_t vsync) {
+    if (!nx.ready) return;
+    nx.vsync = vsync != 0;
+#if !defined(SOKOL_D3D11)
+    SDL_GL_SetSwapInterval(nx.vsync ? 1 : 0);
+#endif
 }
 
 void nx_text_input(int32_t enable, float x, float y, float w, float h) {

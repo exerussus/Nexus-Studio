@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
+    <ProjectReference Include="../../src/AppCore.Base/AppCore.Base.csproj" />
+    <ProjectReference Include="../../src/AppCore/AppCore.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="fixtures/**" CopyToOutputDirectory="PreserveNewest" />

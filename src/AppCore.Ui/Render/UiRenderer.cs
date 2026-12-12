@@ -76,9 +76,18 @@ public sealed class UiRenderer
         return B(c.R) | (B(c.G) << 8) | (B(c.B) << 16) | (B(c.A * opacity) << 24);
     }
 
-    public void Build(UiTree t, int root, UiDrawList list)
+    /// <summary>Draws the subtree into the list; with <paramref name="clear"/> false it is appended to what the list holds.</summary>
+    public void Build(UiTree t, int root, UiDrawList list, bool clear = true)
     {
-        list.Clear();
+        if (clear)
+        {
+            list.Clear();
+        }
+        else
+        {
+            list.SetClip(0, 0, -1, 0);
+        }
+
         Drawn = 0;
         var clip = new Clip { W = -1 };
         int parent = t.Parent[root];
@@ -607,6 +616,46 @@ public sealed class UiRenderer
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ immediate helpers (pixels, no tree)
+
+    /// <summary>A filled rounded rectangle in framebuffer pixels (overlays, debug drawing).</summary>
+    public static unsafe void DrawRect(UiDrawList list, float x, float y, float w, float h, uint color, float radius = 0)
+    {
+        ref UiQuad q = ref list.Add(0, true);
+        q.Kind = UiQuadKind.Box;
+        q.X = x;
+        q.Y = y;
+        q.W = w;
+        q.H = h;
+        q.M00 = q.M11 = 1;
+        q.Fill = color;
+        for (int k = 0; k < 4; k++)
+        {
+            q.Radius[k] = radius;
+        }
+    }
+
+    /// <summary>One line of text from a span (no strings needed); returns the x after the last glyph.</summary>
+    public static float DrawText(UiDrawList list, UiFont font, ReadOnlySpan<char> text, float x, float baseline, float size, uint color)
+    {
+        var m = new UiAffine(1, 0, 0, 1, 0, 0);
+        int prev = -1;
+        foreach (char c in text)
+        {
+            int g = font.Glyph(c);
+            if (prev >= 0 && font.HasKerning)
+            {
+                x += font.Kerning(prev, g) * size;
+            }
+
+            Glyph(list, font, g, x, baseline, size, m, color, 0, 0, 0, 0);
+            x += g >= 0 ? font.Advance[g] * size : 0;
+            prev = g;
+        }
+
+        return x;
     }
 
     /// <summary>Screen pixels per local unit of a transform.</summary>

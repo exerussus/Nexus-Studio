@@ -1,0 +1,434 @@
+using System;
+using System.Diagnostics;
+using System.Numerics;
+using NexusStudio.AppCore.Native;
+using NexusStudio.AppCore.Ui;
+
+namespace NexusStudio.AppCore;
+
+/// <summary>Time of the current iteration.</summary>
+public readonly struct AppTime
+{
+    /// <summary>Seconds since start.</summary>
+    public readonly double Now;
+    /// <summary>Seconds since the previous update.</summary>
+    public readonly double Delta;
+    public readonly long Iteration;
+    public readonly long Frame;
+
+    public AppTime(double now, double delta, long iteration, long frame)
+    {
+        Now = now;
+        Delta = delta;
+        Iteration = iteration;
+        Frame = frame;
+    }
+}
+
+/// <summary>
+/// An app driven by <see cref="AppLoop"/>. Implemented by a struct, the loop calls it through a generic
+/// constraint: no virtual calls, no allocations.
+/// </summary>
+public interface IApp
+{
+    /// <summary>Every native event, after the loop has handled what concerns it (resize, lifecycle).</summary>
+    void OnEvent(ref NxEvent e);
+
+    /// <summary>Once per wake-up, before the loop decides whether to draw.</summary>
+    void OnUpdate(in AppTime time);
+
+    /// <summary>A frame will be drawn: add UI (<see cref="FrameContext.Draw"/>) and anything else.</summary>
+    void OnFrame(ref FrameContext frame);
+
+    void OnSuspend();
+
+    void OnResume();
+}
+
+/// <summary>What a frame draws; filled by <see cref="IApp.OnFrame"/>.</summary>
+public ref struct FrameContext
+{
+    public readonly UiDrawList List;
+    public readonly FrameReason Reasons;
+    public readonly AppTime Time;
+    public Vector4 Clear;
+
+    internal FrameContext(UiDrawList list, FrameReason reasons, in AppTime time, Vector4 clear)
+    {
+        List = list;
+        Reasons = reasons;
+        Time = time;
+        Clear = clear;
+    }
+
+    /// <summary>Lays out (if needed) and appends a UI surface to the frame.</summary>
+    public readonly void Draw(UiSurface surface) => surface.Draw(List);
+}
+
+/// <summary>Counters of the loop: what it does and why. Per-second values are updated once a second.</summary>
+public struct FrameStats
+{
+    public long Iterations;
+    public long Frames;
+    public long Events;
+    /// <summary>Wake-ups that brought no event (timers, frame pacing).</summary>
+    public long EmptyWakes;
+    public FrameReason LastReasons;
+    /// <summary>Last drawn frame, microseconds.</summary>
+    public float StyleUs, LayoutUs, BuildUs, SubmitUs;
+    public int Quads, Batches;
+    // per second
+    public float Fps;
+    public float WakesPerSecond;
+    /// <summary>Share of wall time spent asleep in nx_wait, percent.</summary>
+    public float SleepPercent;
+    /// <summary>Process CPU time over wall time, percent (all threads; 100 = one core).</summary>
+    public float CpuPercent;
+    public long AllocBytesPerSecond;
+}
+
+/// <summary>Frame policy and requests: what decides when frames are drawn.</summary>
+public static class AppFrame
+{
+    public static FramePolicy Policy = FramePolicy.Default;
+
+    internal static FrameReason Pending = FrameReason.First;
+    internal static double AnimateUntil;
+    internal static double WakeTime = double.PositiveInfinity;
+    internal static FrameStats StatsData;
+
+    /// <summary>Asks for a frame (OnDemand and Manual modes).</summary>
+    public static void Request() => Pending |= FrameReason.Request;
+
+    /// <summary>Keeps drawing for the given time (transitions, scroll inertia); later calls extend it.</summary>
+    public static void Animate(double seconds) => AnimateUntil = Math.Max(AnimateUntil, Now + seconds);
+
+    /// <summary>Wakes the loop at a time (seconds since start) and draws a frame then; the earliest call wins.</summary>
+    public static void WakeAt(double time) => WakeTime = Math.Min(WakeTime, time);
+
+    /// <summary>Wakes the loop from any thread (a download finished, a message arrived).</summary>
+    public static void WakeFromAnyThread() => Nx.Wake();
+
+    public static double Now => Nx.Time();
+
+    public static ref readonly FrameStats Stats => ref StatsData;
+}
+
+public struct AppConfig
+{
+    public string Title;
+    public int Width, Height;
+    public FramePolicy Policy;
+    /// <summary>Android: keep the thread running while paused (needed for <see cref="BackgroundMode.Tick"/>).</summary>
+    public bool RunWhilePaused;
+    public Vector4 Clear;
+
+    public static AppConfig Default(string title) => new()
+    {
+        Title = title,
+        Width = 1280,
+        Height = 800,
+        Policy = FramePolicy.Default,
+        Clear = new Vector4(0, 0, 0, 1),
+    };
+}
+
+/// <summary>
+/// The event loop: sleeps in nx_wait until something happens, runs the app, draws only when the policy
+/// says so, and counts everything it does. Allocation-free.
+/// </summary>
+public static unsafe class AppLoop
+{
+    private static readonly NxEvent[] Events = new NxEvent[128];
+    private static readonly UiDrawList List = new();
+    private static UiSurface[] surfaces = new UiSurface[4];
+    private static int surfaceCount;
+    private static bool running;
+    private static bool appliedVsync = true;
+
+    public static NxInfo Info;
+    public static bool Suspended { get; private set; }
+
+    public static void AddSurface(UiSurface s)
+    {
+        if (surfaceCount == surfaces.Length)
+        {
+            Array.Resize(ref surfaces, surfaces.Length * 2);
+        }
+
+        surfaces[surfaceCount++] = s;
+        s.SetViewport(Info.Width, Info.Height, DisplayScale);
+    }
+
+    /// <summary>Framebuffer pixels per layout unit the display asks for.</summary>
+    public static float DisplayScale => Info.UiScale > 0 ? Info.UiScale : 1;
+
+    public static void Quit() => running = false;
+
+    /// <summary>Opens the window. Call before creating textures and surfaces.</summary>
+    public static int Init(in AppConfig config)
+    {
+        AppFrame.Policy = config.Policy;
+        byte[] title = NxUtil.Utf8(config.Title ?? "Nexus Studio");
+        fixed (byte* t = title)
+        {
+            var desc = new NxDesc
+            {
+                Title = t,
+                Width = config.Width,
+                Height = config.Height,
+                Vsync = config.Policy.Vsync ? 1 : 0,
+                Flags = config.RunWhilePaused ? NxInit.RunWhilePaused : 0,
+            };
+            int rc = Nx.Init(&desc);
+            if (rc != 0)
+            {
+                return rc;
+            }
+        }
+
+        appliedVsync = config.Policy.Vsync;
+        RefreshInfo();
+        return 0;
+    }
+
+    private static void RefreshInfo()
+    {
+        fixed (NxInfo* p = &Info)
+        {
+            Nx.GetInfo(p);
+        }
+
+        for (int i = 0; i < surfaceCount; i++)
+        {
+            surfaces[i].SetViewport(Info.Width, Info.Height, DisplayScale);
+        }
+    }
+
+    /// <summary>Runs until <see cref="Quit"/> or the window closes, then shuts the native core down.</summary>
+    public static void Run<TApp>(ref TApp app, Vector4 clear) where TApp : IApp
+    {
+        running = true;
+        double lastFrame = -1e9, lastUpdate = Nx.Time();
+        long iteration = 0;
+        double secondStart = lastUpdate, sleptInSecond = 0;
+        long framesAtSecond = 0, iterationsAtSecond = 0;
+        TimeSpan cpuAtSecond = Environment.CpuUsage.TotalTime;
+        long allocAtSecond = GC.GetAllocatedBytesForCurrentThread();
+        ref FrameStats st = ref AppFrame.StatsData;
+
+        while (running)
+        {
+            ref FramePolicy p = ref AppFrame.Policy;
+            if (p.Vsync != appliedVsync)
+            {
+                Nx.SetVsync(p.Vsync ? 1 : 0);
+                appliedVsync = p.Vsync;
+            }
+
+            double now = Nx.Time();
+            bool uiChanged = UiChanged();
+            int timeout = FramePlanner.Timeout(p, Suspended, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil, AppFrame.WakeTime, lastFrame);
+            long w0 = Stopwatch.GetTimestamp();
+            int n;
+            fixed (NxEvent* ev = Events)
+            {
+                n = Nx.Wait(ev, Events.Length, timeout);
+            }
+
+            sleptInSecond += Stopwatch.GetElapsedTime(w0).TotalSeconds;
+            EventPump.Flush();
+            st.Iterations++;
+            st.Events += n;
+            if (n == 0)
+            {
+                st.EmptyWakes++;
+            }
+            iteration++;
+
+            for (int i = 0; i < n; i++)
+            {
+                ref NxEvent e = ref Events[i];
+                switch (e.Type)
+                {
+                    case NxEventType.Quit:
+                        running = false;
+                        break;
+                    case NxEventType.Resize:
+                        RefreshInfo();
+                        AppFrame.Pending |= FrameReason.Resize;
+                        break;
+                    case NxEventType.Exposed:
+                        AppFrame.Pending |= FrameReason.Exposed;
+                        break;
+                    case NxEventType.Suspend:
+                        Suspended = true;
+                        app.OnSuspend();
+                        break;
+                    case NxEventType.Resume:
+                        Suspended = false;
+                        AppFrame.Pending |= FrameReason.Resume;
+                        app.OnResume();
+                        break;
+                }
+
+                app.OnEvent(ref e);
+            }
+
+            now = Nx.Time();
+            var time = new AppTime(now, now - lastUpdate, iteration, st.Frames);
+            lastUpdate = now;
+            app.OnUpdate(time);
+
+            if (!Suspended)
+            {
+                long s0 = Stopwatch.GetTimestamp();
+                for (int i = 0; i < surfaceCount; i++)
+                {
+                    surfaces[i].UpdateStyles();
+                }
+
+                float styleUs = (float)Stopwatch.GetElapsedTime(s0).TotalMicroseconds;
+                uiChanged = UiChanged();
+                FrameReason reasons = FramePlanner.Decide(p, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil, AppFrame.WakeTime, lastFrame);
+                if (reasons != FrameReason.None)
+                {
+                    // consumed before drawing: the frame may ask for new ones (a timer, a request)
+                    AppFrame.Pending = FrameReason.None;
+                    if ((reasons & FrameReason.Timer) != 0)
+                    {
+                        AppFrame.WakeTime = double.PositiveInfinity;
+                    }
+
+                    DrawFrame(ref app, reasons, time, clear, styleUs, ref st);
+                    lastFrame = now;
+                }
+            }
+
+            double elapsed = now - secondStart;
+            if (elapsed >= 1.0)
+            {
+                TimeSpan cpu = Environment.CpuUsage.TotalTime;
+                long alloc = GC.GetAllocatedBytesForCurrentThread();
+                st.Fps = (float)((st.Frames - framesAtSecond) / elapsed);
+                st.WakesPerSecond = (float)((st.Iterations - iterationsAtSecond) / elapsed);
+                st.SleepPercent = (float)Math.Clamp(sleptInSecond / elapsed * 100, 0, 100);
+                st.CpuPercent = (float)((cpu - cpuAtSecond).TotalSeconds / elapsed * 100);
+                st.AllocBytesPerSecond = (long)((alloc - allocAtSecond) / elapsed);
+                framesAtSecond = st.Frames;
+                iterationsAtSecond = st.Iterations;
+                cpuAtSecond = cpu;
+                allocAtSecond = alloc;
+                sleptInSecond = 0;
+                secondStart = now;
+            }
+        }
+
+        Nx.Shutdown();
+    }
+
+    private static bool UiChanged()
+    {
+        for (int i = 0; i < surfaceCount; i++)
+        {
+            if (surfaces[i].Changed)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void DrawFrame<TApp>(ref TApp app, FrameReason reasons, in AppTime time, Vector4 clear, float styleUs, ref FrameStats st) where TApp : IApp
+    {
+        List.Clear();
+        for (int i = 0; i < surfaceCount; i++)
+        {
+            surfaces[i].ResetTimings();
+        }
+
+        var frame = new FrameContext(List, reasons, time, clear);
+        app.OnFrame(ref frame);
+        float layoutUs = 0, buildUs = 0;
+        for (int i = 0; i < surfaceCount; i++)
+        {
+            layoutUs += surfaces[i].LayoutUs;
+            buildUs += surfaces[i].BuildUs;
+            surfaces[i].Tree.Changed = false;
+        }
+
+        long t0 = Stopwatch.GetTimestamp();
+        fixed (UiQuad* q = List.Quads)
+        fixed (UiBatch* b = List.Batches)
+        {
+            var fd = new NxFrameDesc
+            {
+                Clear = frame.Clear,
+                Quads = (NxUiQuad*)q,
+                QuadCount = List.QuadCount,
+                Batches = (NxUiBatch*)b,
+                BatchCount = List.BatchCount,
+            };
+            Nx.Frame(&fd);
+        }
+
+        st.SubmitUs = (float)Stopwatch.GetElapsedTime(t0).TotalMicroseconds;
+        st.StyleUs = styleUs;
+        st.LayoutUs = layoutUs;
+        st.BuildUs = buildUs;
+        st.Quads = List.QuadCount;
+        st.Batches = List.BatchCount;
+        st.LastReasons = reasons;
+        st.Frames++;
+    }
+}
+
+/// <summary>A UI tree drawn into the window: keeps its root sized to the viewport and times its stages.</summary>
+public sealed class UiSurface
+{
+    public UiTree Tree { get; }
+    public int Root { get; }
+    public UiRenderer Renderer { get; } = new();
+    /// <summary>Framebuffer pixels per layout unit; follows the display unless set.</summary>
+    public float Scale { get; private set; } = 1;
+    public float? ScaleOverride { get; set; }
+
+    internal float LayoutUs, BuildUs;
+    private int width, height;
+
+    public UiSurface(UiTree tree, int root)
+    {
+        Tree = tree;
+        Root = root;
+    }
+
+    public bool Changed => Tree.Changed;
+
+    internal void SetViewport(int w, int h, float displayScale)
+    {
+        width = w;
+        height = h;
+        Scale = ScaleOverride ?? displayScale;
+        float lw = w / Scale, lh = h / Scale;
+        if (Tree.Width[Root].Unit != Unit.Px || Tree.Width[Root].Value != lw || Tree.Height[Root].Value != lh)
+        {
+            Tree.SetSize(Root, Length.Px(lw), Length.Px(lh));
+        }
+    }
+
+    internal void UpdateStyles() => UiStyle.Update(Tree, Root);
+
+    internal void ResetTimings() => LayoutUs = BuildUs = 0;
+
+    internal void Draw(UiDrawList list)
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        UiLayout.Run(Tree, Root, width / Scale, height / Scale, Scale);
+        long t1 = Stopwatch.GetTimestamp();
+        Renderer.Scale = Scale;
+        Renderer.Build(Tree, Root, list, false);
+        LayoutUs += (float)Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
+        BuildUs += (float)Stopwatch.GetElapsedTime(t1).TotalMicroseconds;
+    }
+}

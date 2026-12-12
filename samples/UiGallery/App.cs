@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using NexusStudio.AppCore;
 using NexusStudio.AppCore.Native;
+using NexusStudio.AppCore.Overlay;
 using NexusStudio.AppCore.Ui;
 
 namespace NexusStudio.UiGallery;
@@ -54,30 +55,28 @@ internal sealed unsafe class NxImages : IUiImages
 }
 
 /// <summary>
-/// The gallery: one UXML screen, restyled, laid out and drawn every frame by the UI core.
-/// Measurement mode: NX_FRAMES=n runs n frames and prints numbers; NX_CAPTURE=file.bmp saves the last
-/// frame; NX_VSYNC=0 turns vsync off; NX_HOVER=x,y hovers a point (pixels) for screenshots.
+/// The gallery: one UXML screen on <see cref="AppLoop"/>. It sleeps while nothing changes (on demand);
+/// buttons switch the frame mode and the stats overlay.
+/// Measurement: NX_MODE=ondemand|continuous|limited, NX_FRAMES=n (frames, then quit) or NX_SECONDS=s
+/// (wall time, then quit), NX_CAPTURE=file.bmp (last frame), NX_VSYNC=0, NX_HOVER=x,y, NX_OVERLAY=1.
 /// </summary>
-internal static unsafe class App
+internal struct GalleryApp : IApp
 {
-    private const int Warmup = 60;
-
-    private static readonly NxEvent[] Events = new NxEvent[64];
-    private static readonly UiDrawList List = new();
-    private static readonly UiRenderer Renderer = new();
     private static UiTree tree = null!;
-    private static int root;
-    private static NxInfo info;
-    private static float scale = 1;
-    private static bool running = true;
-    private static int hovered = -1;
+    private static UiSurface surface = null!;
+    private static UiFont font = null!;
+    private static int hovered = -1, pressedOn = -1;
     private static bool pressed;
-
-    private static long frame;
     private static int maxFrames;
-    private static float[] frameTimes = Array.Empty<float>();
-    private static double styleUs, layoutUs, drawUs;
-    private static long allocSinceWarmup, allocBase;
+    private static double quitAt = double.PositiveInfinity;
+    private static byte[]? capture;
+    private static double started;
+    private static readonly int[] EventCounts = new int[32];
+    private static readonly int[] ReasonCounts = new int[16];
+    private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+    private static long allocAfterWarmup = -1;
+    private static int modeOnDemand, modeContinuous, modeLimited, overlayButton;
+    private static readonly int OnClass = UiNames.Intern("btn--on");
 
     public static int Run()
     {
@@ -94,32 +93,47 @@ internal static unsafe class App
 
     private static int RunCore()
     {
-        long start = Stopwatch.GetTimestamp();
-        maxFrames = EnvInt("NX_FRAMES", 0);
-        frameTimes = new float[Math.Max(maxFrames, 1)];
-        string? capturePath = Environment.GetEnvironmentVariable("NX_CAPTURE");
-        byte[]? capture = capturePath != null ? NxUtil.Utf8(capturePath) : null;
-
-        byte[] title = NxUtil.Utf8("Nexus Studio UI gallery");
-        fixed (byte* t = title)
+        double start = 0;
+        AppConfig config = AppConfig.Default("Nexus Studio UI gallery");
+        config.Policy.Vsync = EnvInt("NX_VSYNC", 1) != 0;
+        config.Policy.Mode = Environment.GetEnvironmentVariable("NX_MODE") switch
         {
-            var desc = new NxDesc { Title = t, Width = 1280, Height = 800, Vsync = EnvInt("NX_VSYNC", 1) };
-            int rc = Nx.Init(&desc);
-            if (rc != 0)
-            {
-                NxUtil.Log("uigallery: nx_init failed " + rc);
-                return 2;
-            }
+            "continuous" => FrameMode.Continuous,
+            "limited" => FrameMode.Limited,
+            "manual" => FrameMode.Manual,
+            _ => FrameMode.OnDemand,
+        };
+        maxFrames = EnvInt("NX_FRAMES", 0);
+        if (maxFrames > 0 && Environment.GetEnvironmentVariable("NX_MODE") == null)
+        {
+            config.Policy.Mode = FrameMode.Continuous; // counting frames needs frames
         }
 
-        RefreshInfo();
-        UiFont? font = LoadFont("assets/font.json", "assets/font.rgba");
-        if (font == null)
+        string? capturePath = Environment.GetEnvironmentVariable("NX_CAPTURE");
+        capture = capturePath != null ? NxUtil.Utf8(capturePath) : null;
+        StatsOverlay.Enabled = EnvInt("NX_OVERLAY", 0) != 0;
+
+        int rc = AppLoop.Init(config);
+        if (rc != 0)
+        {
+            NxUtil.Log("uigallery: nx_init failed " + rc);
+            return 2;
+        }
+
+        start = AppFrame.Now;
+        started = start;
+        if (AppLoop.Info.Backend == NxBackend.Gles3 && Environment.GetEnvironmentVariable("NX_OVERLAY") == null)
+        {
+            StatsOverlay.Enabled = true; // on the phone the sample shows its numbers from the start (button or 'o' toggles)
+        }
+        UiFont? f = LoadFont("assets/font.json", "assets/font.rgba");
+        if (f == null)
         {
             Nx.Shutdown();
             return 3;
         }
 
+        font = f;
         var assets = new UiAssets(new NxAssetSource());
         UxmlAsset? doc = assets.LoadUxml("Assets/Ui/Gallery.uxml");
         if (doc == null)
@@ -129,15 +143,15 @@ internal static unsafe class App
             return 4;
         }
 
-        foreach (UssDiagnostic d in doc.Diagnostics)
-        {
-            NxUtil.Log("uigallery: Gallery.uxml:" + d);
-        }
-
         tree = new UiTree(1024) { Fonts = new UiFontSet(font) };
-        root = tree.Create();
+        int root = tree.Create();
         var warnings = new List<string>();
         Uxml.CloneTree(tree, root, doc, assets, UiElementRegistry.CreateDefault(), warnings);
+        foreach (string w in warnings)
+        {
+            NxUtil.Log("uigallery: " + w);
+        }
+
         foreach (UiStyleSheet s in assets.Sheets)
         {
             foreach (UssDiagnostic d in s.Diagnostics)
@@ -146,191 +160,193 @@ internal static unsafe class App
             }
         }
 
-        foreach (string w in warnings)
-        {
-            NxUtil.Log("uigallery: " + w);
-        }
+        surface = new UiSurface(tree, root);
+        surface.Renderer.Images = new NxImages();
+        AppLoop.AddSurface(surface);
+        modeOnDemand = tree.FindByName(root, "mode-ondemand");
+        modeContinuous = tree.FindByName(root, "mode-continuous");
+        modeLimited = tree.FindByName(root, "mode-limited");
+        overlayButton = tree.FindByName(root, "overlay");
+        ShowMode();
 
-        Renderer.Images = new NxImages();
+        NxInfo info = AppLoop.Info;
         int stats = tree.FindByName(root, "stats");
         if (stats >= 0)
         {
-            tree.SetText(stats, BackendName() + " · " + info.Width + "×" + info.Height + " · scale " + scale.ToString("0.##", CultureInfo.InvariantCulture));
+            tree.SetText(stats, Backend(info.Backend) + " · " + info.Width + "×" + info.Height + " · scale " +
+                                surface.Scale.ToString("0.##", CultureInfo.InvariantCulture));
+        }
+
+        double seconds = EnvInt("NX_SECONDS", 0);
+        if (seconds > 0)
+        {
+            quitAt = start + seconds;
+            AppFrame.WakeAt(quitAt);
         }
 
         HoverFromEnv();
-        double initMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-        double firstFrameMs = 0;
-        double last = Nx.Time();
-        while (running)
+        double cpu0 = Environment.CpuUsage.TotalTime.TotalMilliseconds;
+        double wall0 = Clock.Elapsed.TotalSeconds;
+        var app = new GalleryApp();
+        AppLoop.Run(ref app, new Vector4(0.086f, 0.102f, 0.125f, 1));
+        if (maxFrames > 0 || seconds > 0)
         {
-            Poll();
-            long t0 = Stopwatch.GetTimestamp();
-            UiStyle.Update(tree, root);
-            long t1 = Stopwatch.GetTimestamp();
-            Viewport();
-            UiLayout.Run(tree, root, info.Width / scale, info.Height / scale, scale);
-            long t2 = Stopwatch.GetTimestamp();
-            Renderer.Scale = scale;
-            Renderer.Build(tree, root, List);
-            long t3 = Stopwatch.GetTimestamp();
-            if (frame >= Warmup)
-            {
-                styleUs += Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
-                layoutUs += Stopwatch.GetElapsedTime(t1, t2).TotalMicroseconds;
-                drawUs += Stopwatch.GetElapsedTime(t2, t3).TotalMicroseconds;
-            }
-
-            if (frame == maxFrames - 1 && capture != null)
-            {
-                fixed (byte* c = capture)
-                {
-                    Nx.Capture(c);
-                }
-            }
-
-            fixed (UiQuad* q = List.Quads)
-            fixed (UiBatch* b = List.Batches)
-            {
-                var fd = new NxFrameDesc
-                {
-                    Clear = new Vector4(0.086f, 0.102f, 0.125f, 1),
-                    Quads = (NxUiQuad*)q,
-                    QuadCount = List.QuadCount,
-                    Batches = (NxUiBatch*)b,
-                    BatchCount = List.BatchCount,
-                };
-                Nx.Frame(&fd);
-            }
-
-            if (frame == 0)
-            {
-                firstFrameMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            }
-
-            double now = Nx.Time();
-            if (maxFrames > 0 && frame < frameTimes.Length)
-            {
-                frameTimes[frame] = (float)((now - last) * 1000);
-            }
-
-            last = now;
-            long alloc = GC.GetAllocatedBytesForCurrentThread();
-            if (frame >= Warmup)
-            {
-                allocSinceWarmup += alloc - allocBase;
-            }
-
-            allocBase = alloc;
-            frame++;
-            if (maxFrames > 0 && frame >= maxFrames)
-            {
-                running = false;
-            }
+            long alloc = allocAfterWarmup < 0 ? -1 : GC.GetAllocatedBytesForCurrentThread() - allocAfterWarmup;
+            Report(Clock.Elapsed.TotalSeconds - wall0, Environment.CpuUsage.TotalTime.TotalMilliseconds - cpu0, alloc);
         }
 
-        if (maxFrames > 0)
-        {
-            Report(initMs, firstFrameMs);
-        }
-
-        Nx.Shutdown();
         return 0;
     }
 
-    private static UiFont? LoadFont(string json, string rgba)
+    // ------------------------------------------------------------------ IApp
+
+    public void OnEvent(ref NxEvent e)
     {
-        byte[]? meta = NxUtil.LoadFile(json);
-        byte[]? pixels = NxUtil.LoadFile(rgba);
-        if (meta == null || pixels == null)
+        EventCounts[Math.Min((int)e.Type, 31)]++;
+        float s = surface.Scale;
+        switch (e.Type)
         {
-            NxUtil.Log("uigallery: font not found");
-            return null;
-        }
-
-        UiFont font = UiFont.FromMsdfJson("default", meta);
-        fixed (byte* p = pixels)
-        {
-            font.Texture = Nx.TextureCreate((int)font.AtlasWidth, (int)font.AtlasHeight, p);
-        }
-
-        return font.Texture != 0 ? font : null;
-    }
-
-    /// <summary>The root fills the window; set only when the size changes, so layout stays incremental.</summary>
-    private static void Viewport()
-    {
-        float w = info.Width / scale, h = info.Height / scale;
-        if (tree.Width[root].Value != w || tree.Height[root].Value != h || tree.Width[root].Unit != Unit.Px)
-        {
-            tree.SetSize(root, Length.Px(w), Length.Px(h));
-        }
-    }
-
-    private static void RefreshInfo()
-    {
-        fixed (NxInfo* p = &info)
-        {
-            Nx.GetInfo(p);
-        }
-
-        scale = info.UiScale > 0 ? info.UiScale : 1;
-    }
-
-    // ------------------------------------------------------------------ input (minimal: hover and press)
-
-    private static void Poll()
-    {
-        fixed (NxEvent* ev = Events)
-        {
-            int n = Nx.Poll(ev, Events.Length);
-            for (int i = 0; i < n; i++)
+            case NxEventType.MouseMove:
+                Hover(Pick(surface.Root, e.X / s, e.Y / s));
+                break;
+            case NxEventType.MouseDown:
+                Hover(Pick(surface.Root, e.X / s, e.Y / s));
+                SetChain(hovered, PseudoState.Active, true);
+                pressed = true;
+                pressedOn = hovered;
+                break;
+            case NxEventType.MouseUp:
             {
-                ref NxEvent e = ref Events[i];
-                switch (e.Type)
+                int under = Pick(surface.Root, e.X / s, e.Y / s);
+                SetChain(hovered, PseudoState.Active, false);
+                pressed = false;
+                if (under >= 0 && under == pressedOn)
                 {
-                    case NxEventType.Quit:
-                        running = false;
-                        break;
-                    case NxEventType.Resize:
-                        RefreshInfo();
-                        break;
-                    case NxEventType.MouseMove:
-                        Hover(Pick(root, e.X / scale, e.Y / scale));
-                        break;
-                    case NxEventType.MouseDown:
-                        Hover(Pick(root, e.X / scale, e.Y / scale));
-                        SetChain(hovered, PseudoState.Active, true);
-                        pressed = true;
-                        break;
-                    case NxEventType.MouseUp:
-                        SetChain(hovered, PseudoState.Active, false);
-                        pressed = false;
-                        break;
-                    case NxEventType.KeyDown when e.Key is NxKey.Escape or NxKey.AcBack:
-                        running = false;
-                        break;
+                    Click(under);
                 }
+
+                pressedOn = -1;
+                break;
+            }
+
+            case NxEventType.KeyDown when e.Key is NxKey.Escape or NxKey.AcBack:
+                AppLoop.Quit();
+                break;
+            case NxEventType.KeyDown when e.Key == 'o':
+                StatsOverlay.Toggle();
+                AppFrame.Request();
+                break;
+        }
+    }
+
+    public void OnUpdate(in AppTime time)
+    {
+        if (allocAfterWarmup < 0 && (time.Now - started > 1.0 || time.Frame > 60))
+        {
+            allocAfterWarmup = GC.GetAllocatedBytesForCurrentThread(); // after images and first layouts
+        }
+
+        if (time.Now >= quitAt)
+        {
+            AppLoop.Quit();
+        }
+    }
+
+    public void OnFrame(ref FrameContext frame)
+    {
+        for (int b = 0; b < 16; b++)
+        {
+            if (((int)frame.Reasons & (1 << b)) != 0)
+            {
+                ReasonCounts[b]++;
+            }
+        }
+
+        frame.Draw(surface);
+        StatsOverlay.Draw(ref frame, font, surface.Scale);
+        if (maxFrames > 0 && frame.Time.Frame == maxFrames - 1 || capture != null && frame.Time.Now + 0.05 >= quitAt)
+        {
+            if (capture != null)
+            {
+                unsafe
+                {
+                    fixed (byte* c = capture)
+                    {
+                        Nx.Capture(c);
+                    }
+                }
+            }
+
+            if (maxFrames > 0 && frame.Time.Frame >= maxFrames - 1)
+            {
+                AppLoop.Quit();
             }
         }
     }
+
+    public void OnSuspend()
+    {
+    }
+
+    public void OnResume()
+    {
+    }
+
+    // ------------------------------------------------------------------ buttons
+
+    private static void Click(int e)
+    {
+        for (int a = e; a >= 0; a = tree.Parent[a])
+        {
+            if (a == modeOnDemand)
+            {
+                AppFrame.Policy.Mode = FrameMode.OnDemand;
+            }
+            else if (a == modeContinuous)
+            {
+                AppFrame.Policy.Mode = FrameMode.Continuous;
+            }
+            else if (a == modeLimited)
+            {
+                AppFrame.Policy.Mode = FrameMode.Limited;
+                AppFrame.Policy.LimitedFps = 30;
+            }
+            else if (a == overlayButton)
+            {
+                StatsOverlay.Toggle();
+                AppFrame.Request();
+            }
+            else
+            {
+                continue;
+            }
+
+            ShowMode();
+            return;
+        }
+    }
+
+    private static void ShowMode()
+    {
+        FrameMode m = AppFrame.Policy.Mode;
+        tree.EnableClass(modeOnDemand, OnClass, m == FrameMode.OnDemand);
+        tree.EnableClass(modeContinuous, OnClass, m == FrameMode.Continuous);
+        tree.EnableClass(modeLimited, OnClass, m == FrameMode.Limited);
+        tree.EnableClass(overlayButton, OnClass, StatsOverlay.Enabled);
+    }
+
+    // ------------------------------------------------------------------ hover and picking (minimal until the input step)
 
     private static void HoverFromEnv()
     {
         string? v = Environment.GetEnvironmentVariable("NX_HOVER");
-        if (v == null)
-        {
-            return;
-        }
-
-        string[] p = v.Split(',');
-        if (p.Length == 2 && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
+        string[]? p = v?.Split(',');
+        if (p is { Length: 2 } && float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) &&
             float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y))
         {
-            UiStyle.Update(tree, root);
-            Viewport();
-            UiLayout.Run(tree, root, info.Width / scale, info.Height / scale, scale);
-            Hover(Pick(root, x / scale, y / scale));
+            UiStyle.Update(tree, surface.Root);
+            UiLayout.Run(tree, surface.Root, AppLoop.Info.Width / surface.Scale, AppLoop.Info.Height / surface.Scale, surface.Scale);
+            Hover(Pick(surface.Root, x / surface.Scale, y / surface.Scale));
         }
     }
 
@@ -346,7 +362,6 @@ internal static unsafe class App
         SetChain(hovered, PseudoState.Hover | (pressed ? PseudoState.Active : 0), true);
     }
 
-    /// <summary>Hover applies to the element under the pointer and all its ancestors (as in UI Toolkit).</summary>
     private static void SetChain(int e, PseudoState state, bool on)
     {
         for (int a = e; a >= 0; a = tree.Parent[a])
@@ -355,7 +370,6 @@ internal static unsafe class App
         }
     }
 
-    /// <summary>Topmost pickable element under the point (layout units); transforms are ignored for now.</summary>
     private static int Pick(int e, float x, float y)
     {
         if (tree.Display[e] == Display.None)
@@ -381,9 +395,28 @@ internal static unsafe class App
         return inside && tree.Picking[e] == PickingMode.Position && tree.Visibility[e] == Visibility.Visible ? e : -1;
     }
 
-    // ------------------------------------------------------------------ report
+    // ------------------------------------------------------------------ setup and report
 
-    private static string BackendName() => info.Backend switch
+    private static unsafe UiFont? LoadFont(string json, string rgba)
+    {
+        byte[]? meta = NxUtil.LoadFile(json);
+        byte[]? pixels = NxUtil.LoadFile(rgba);
+        if (meta == null || pixels == null)
+        {
+            NxUtil.Log("uigallery: font not found");
+            return null;
+        }
+
+        UiFont f = UiFont.FromMsdfJson("default", meta);
+        fixed (byte* p = pixels)
+        {
+            f.Texture = Nx.TextureCreate((int)f.AtlasWidth, (int)f.AtlasHeight, p);
+        }
+
+        return f.Texture != 0 ? f : null;
+    }
+
+    private static string Backend(int b) => b switch
     {
         NxBackend.D3D11 => "D3D11",
         NxBackend.Gles3 => "GLES3",
@@ -391,39 +424,46 @@ internal static unsafe class App
         _ => "unknown",
     };
 
-    private static void Report(double initMs, double firstFrameMs)
+    private static void Report(double seconds, double cpuMs, long allocBytes)
     {
-        int n = (int)Math.Min(frame, frameTimes.Length);
-        int skip = Math.Min(Warmup, n);
-        float[] t = frameTimes.AsSpan(skip, n - skip).ToArray();
-        Array.Sort(t);
-        float avg = 0;
-        foreach (float v in t)
-        {
-            avg += v;
-        }
-
-        avg = t.Length > 0 ? avg / t.Length : 0;
-        float p99 = t.Length > 0 ? t[Math.Min(t.Length - 1, (int)(t.Length * 0.99f))] : 0;
-        long measured = Math.Max(1, frame - Warmup);
+        ref readonly FrameStats s = ref AppFrame.Stats;
         string report =
-            $"nx.backend={BackendName()}\n" +
-            $"nx.size={info.Width}x{info.Height}\n" +
-            $"nx.scale={scale.ToString("0.###", CultureInfo.InvariantCulture)}\n" +
-            $"nx.init_ms={initMs:F1}\n" +
-            $"nx.first_frame_ms={firstFrameMs:F1}\n" +
-            $"nx.frames={frame}\n" +
-            $"nx.frame_ms_avg={avg:F2}\n" +
-            $"nx.frame_ms_p99={p99:F2}\n" +
+            $"nx.backend={Backend(AppLoop.Info.Backend)}\n" +
+            $"nx.size={AppLoop.Info.Width}x{AppLoop.Info.Height}\n" +
+            $"loop.mode={AppFrame.Policy.Mode}\n" +
+            $"loop.seconds={seconds:F2}\n" +
+            $"loop.iterations={s.Iterations}\n" +
+            $"loop.frames={s.Frames}\n" +
+            $"loop.events={s.Events}\n" +
+            $"loop.empty_wakes={s.EmptyWakes}\n" +
+            $"loop.cpu_ms={cpuMs:F1}\n" +
+            $"loop.cpu_percent={cpuMs / 10.0 / seconds:F2}\n" +
+            $"loop.alloc_bytes_after_warmup={allocBytes}\n" +
             $"ui.elements={tree.AliveCount}\n" +
-            $"ui.quads={List.QuadCount}\n" +
-            $"ui.batches={List.BatchCount}\n" +
-            $"ui.style_us={styleUs / measured:F1}\n" +
-            $"ui.layout_us={layoutUs / measured:F1}\n" +
-            $"ui.draw_list_us={drawUs / measured:F1}\n" +
-            $"nx.alloc_bytes_after_warmup={allocSinceWarmup}";
+            $"ui.quads={s.Quads}\n" +
+            $"ui.batches={s.Batches}\n" +
+            $"ui.style_us={s.StyleUs:F1}\n" +
+            $"ui.layout_us={s.LayoutUs:F1}\n" +
+            $"ui.draw_us={s.BuildUs:F1}\n" +
+            $"ui.submit_us={s.SubmitUs:F1}\n" +
+            $"loop.events_by_type={Histogram(EventCounts)}\n" +
+            $"loop.frames_by_reason={Histogram(ReasonCounts)}";
         Console.WriteLine(report);
         NxUtil.Log(report);
+    }
+
+    private static string Histogram(int[] counts)
+    {
+        var b = new StringBuilder();
+        for (int i = 0; i < counts.Length; i++)
+        {
+            if (counts[i] > 0)
+            {
+                b.Append(i).Append(':').Append(counts[i]).Append(' ');
+            }
+        }
+
+        return b.ToString();
     }
 
     private static int EnvInt(string name, int fallback) =>
