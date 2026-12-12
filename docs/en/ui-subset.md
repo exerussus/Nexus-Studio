@@ -54,3 +54,5 @@ Attributes: class, name, text, picking-mode, src, style (inline, 3 times), label
 - Animation: property transitions and transforms.
 - Controls: button, text field (with password), toggle, numeric fields, slider, scrolling with touch and mouse wheel.
 - Project-specific elements plug in through the same mechanism as built-in ones: the core must expose an API for custom elements.
+
+How the style system implements this subset: [ui-styles.md](ui-styles.md).

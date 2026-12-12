@@ -3,6 +3,15 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.5.0] — 2026-12-12
+
+### Added
+- UI core, step 2: USS styles (`src/AppCore.Ui/Style`). A parser that turns a sheet into a compact compiled form (interned names, values parsed in advance, shorthands expanded, selectors indexed by their rightmost key) and reports errors with line and column instead of failing. Selectors: type, class, `#name`, `*`, descendant, child, `:hover`, `:active`, `:inactive`, `:focus`, `:checked`, `:selected`, `:disabled`, `:enabled`, `:root`.
+- Cascade in UI Toolkit order: sheet tier, specificity, the sheet's place in the hierarchy, rule order, inline style. Inheritance of text properties, UI Toolkit initial values, `initial`, custom properties with `var()` and fallbacks (scoped per element, usable in shorthands and in other variables).
+- Around 80 properties: layout, background and borders, 9-slice, text, transforms, transitions. Computed values live in the element tables; layout is invalidated only when a layout property changes, drawing changes mark `UiTree.VisualDirty`.
+- Element API for styles: type name, `#name`, classes, pseudo-states, attached sheets, inline style. `UiStyle.Update` restyles only dirty elements and allocates nothing.
+- Tests for parsing and the cascade; documentation: `docs/en/ui-styles.md`.
+
 ## [0.4.0] — 2026-12-12
 
 ### Added

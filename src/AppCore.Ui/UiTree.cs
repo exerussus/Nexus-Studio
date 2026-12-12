@@ -22,7 +22,7 @@ public delegate void MeasureFunc(UiTree tree, int element, float width, MeasureM
 /// only allocation here; give the expected size up front to keep frames allocation-free.
 /// Style arrays are written by the style system (or directly) followed by <see cref="MarkDirty"/>.
 /// </summary>
-public sealed class UiTree
+public sealed partial class UiTree
 {
     public int Capacity { get; private set; }
     public int Count { get; private set; }
@@ -120,6 +120,7 @@ public sealed class UiTree
         Generation[i]++;
         Parent[i] = FirstChild[i] = LastChild[i] = NextSibling[i] = PrevSibling[i] = -1;
         ResetStyle(i);
+        InitStyleIdentity(i);
         AliveCount++;
         return i;
     }
@@ -153,6 +154,7 @@ public sealed class UiTree
         Cache[i].Layout.AvailW = Cache[i].Layout.AvailH = -1;
         Node[i] = default;
         Node[i].ComputedBasis = float.NaN;
+        ResetComputedStyle(i);
     }
 
     /// <summary>Destroys the element and its whole subtree.</summary>
@@ -177,6 +179,7 @@ public sealed class UiTree
         }
 
         Alive[i] = false;
+        FreeStyleIdentity(i);
         Parent[i] = FirstChild[i] = LastChild[i] = NextSibling[i] = PrevSibling[i] = -1;
         if (freeCount == free.Length)
         {
@@ -236,6 +239,8 @@ public sealed class UiTree
         }
 
         MarkDirty(parent);
+        // New ancestors: new inherited values, sheets and selector context.
+        MarkStyleDirty(child, true);
     }
 
     /// <summary>Takes the element out of its parent (it stays alive).</summary>
@@ -373,6 +378,7 @@ public sealed class UiTree
         Array.Resize(ref Cache, capacity);
         Array.Resize(ref Measurements, capacity * MeasurementsPerElement);
         Array.Resize(ref Node, capacity);
+        ResizeStyle(capacity);
         Capacity = capacity;
     }
 }

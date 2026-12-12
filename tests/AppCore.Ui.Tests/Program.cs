@@ -15,6 +15,7 @@ internal static class Program
         string? filter = args.Length > 0 ? args[0] : null;
         LayoutTests.Register();
         LayoutOracle.Register();
+        StyleTests.Register();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)
