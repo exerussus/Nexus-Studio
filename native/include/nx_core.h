@@ -69,16 +69,35 @@ typedef struct nx_info {
     int32_t pad;
 } nx_info;
 
-/* 52 bytes: one UI element. color is RGBA8 with red in the lowest byte. */
-typedef struct nx_quad {
+/*
+    128 bytes: one UI quad, drawn instanced. The quad is a rectangle in its own space, placed on screen by
+    a 2D affine transform: screen = (m00*x + m01*y + tx, m10*x + m11*y + ty).
+    Colours are RGBA8 with red in the lowest byte, straight alpha.
+    kind 0, box: rounded rectangle (per-corner radii) with per-side borders and border colours.
+    kind 1, glyph: MSDF glyph; border_l is the outline colour, aux the outline width in pixels,
+            radius[0] extra weight (faux bold) in pixels, soft the edge softness (shadows) in pixels.
+    kind 2, image: texture sampled over uv, multiplied by fill, clipped to the rounded rectangle.
+*/
+typedef struct nx_ui_quad {
     float x, y, w, h;
     float u0, v0, u1, v1;
-    uint32_t color;
-    float radius;
-    float kind;       /* 0 rounded rectangle, 1 MSDF glyph */
-    float px_range;   /* atlas distance range in pixels (glyphs) */
-    float pad;
-} nx_quad;
+    float radius[4];          /* top-left, top-right, bottom-right, bottom-left */
+    float border[4];          /* left, top, right, bottom */
+    float m00, m01, m10, m11;
+    float tx, ty, kind, aux;
+    uint32_t fill;
+    uint32_t border_color[4]; /* left, top, right, bottom */
+    float range_x, range_y;   /* MSDF distance range / atlas size (glyphs) */
+    float soft;
+} nx_ui_quad;
+
+/* A run of quads drawn with one texture and one scissor rectangle (framebuffer pixels, top-left origin). */
+typedef struct nx_ui_batch {
+    int32_t first, count;
+    uint32_t texture;         /* 0 = white */
+    int32_t clip_x, clip_y, clip_w, clip_h;  /* clip_w < 0: no clipping */
+    int32_t pad;
+} nx_ui_batch;
 
 typedef struct nx_mesh_draw {
     uint32_t mesh;
@@ -92,11 +111,11 @@ typedef struct nx_mesh_draw {
 typedef struct nx_frame_desc {
     float clear[4];
     const nx_mesh_draw* meshes;
-    const nx_quad* quads;
+    const nx_ui_quad* quads;
+    const nx_ui_batch* batches;
     int32_t mesh_count;
     int32_t quad_count;
-    uint32_t texture;   /* atlas for the quads; 0 = white */
-    float atlas_w, atlas_h;
+    int32_t batch_count;
     int32_t pad;
 } nx_frame_desc;
 
@@ -110,8 +129,10 @@ NX_API void nx_frame(const nx_frame_desc* frame);
 /* Seconds since nx_init, monotonic. */
 NX_API double nx_time(void);
 
-/* RGBA8 texture, returns a handle (0 = failure). */
+/* RGBA8 texture with straight alpha, returns a handle (0 = failure). */
 NX_API uint32_t nx_texture_create(int32_t width, int32_t height, const void* rgba);
+/* Decodes PNG/JPEG/TGA/BMP bytes into a texture; width and height may be NULL. Returns a handle (0 = failure). */
+NX_API uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t* height);
 /* Vertices are 6 floats (position, normal), indices are 16-bit. Returns a handle (0 = failure). */
 NX_API uint32_t nx_mesh_create(const float* vertices, int32_t vertex_count, const uint16_t* indices, int32_t index_count);
 

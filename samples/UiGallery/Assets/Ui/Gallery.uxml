@@ -1,0 +1,74 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="Gallery.uss" />
+    <ui:VisualElement name="page" class="page">
+        <ui:VisualElement class="header">
+            <ui:Label class="title" text="Nexus Studio · UI gallery" />
+            <ui:Label name="stats" class="stats" text="" />
+        </ui:VisualElement>
+        <ui:ScrollView name="scroll" class="content">
+            <ui:VisualElement class="grid">
+                <ui:VisualElement class="card">
+                    <ui:Label class="card__title" text="Boxes" />
+                    <ui:VisualElement class="swatches">
+                        <ui:VisualElement class="sw sw--round" />
+                        <ui:VisualElement class="sw sw--corners" />
+                        <ui:VisualElement class="sw sw--borders" />
+                        <ui:VisualElement class="sw sw--pill" />
+                        <ui:VisualElement class="sw sw--ring" />
+                        <ui:VisualElement class="sw sw--faded" />
+                    </ui:VisualElement>
+                    <ui:Label class="note" text="Per-corner radii, per-side borders and colours, opacity." />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card">
+                    <ui:Label class="card__title" text="Text" />
+                    <ui:Label class="text" text="Long text wraps at word boundaries inside its box. Длинный текст переносится по словам внутри блока." />
+                    <ui:Label class="text text--cut" text="This line is far too long for its box and ends with an ellipsis" />
+                    <ui:VisualElement class="styles">
+                        <ui:Label class="text text--bold" text="Bold" />
+                        <ui:Label class="text text--italic" text="Italic" />
+                        <ui:Label class="text text--outline" text="Outline" />
+                        <ui:Label class="text text--shadow" text="Shadow" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="aligns">
+                        <ui:Label class="align align--left" text="left" />
+                        <ui:Label class="align align--center" text="center" />
+                        <ui:Label class="align align--right" text="right" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card">
+                    <ui:Label class="card__title" text="Images" />
+                    <ui:VisualElement class="pictures">
+                        <ui:VisualElement class="pic pic--cover" />
+                        <ui:VisualElement class="pic pic--fit" />
+                        <ui:VisualElement class="pic pic--stretch" />
+                    </ui:VisualElement>
+                    <ui:Button class="frame-button" text="9-slice frame" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card">
+                    <ui:Label class="card__title" text="Transforms and clipping" />
+                    <ui:VisualElement class="transforms">
+                        <ui:VisualElement class="tf tf--rotate"><ui:Label class="tf__label" text="rotate" /></ui:VisualElement>
+                        <ui:VisualElement class="tf tf--scale"><ui:Label class="tf__label" text="scale" /></ui:VisualElement>
+                        <ui:VisualElement class="clip">
+                            <ui:VisualElement class="clip__inner" />
+                            <ui:Label class="clip__label" text="overflow: hidden" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="card card--wide">
+                    <ui:Label class="card__title" text="Buttons (hover and press)" />
+                    <ui:VisualElement class="buttons">
+                        <ui:Button class="btn btn--primary" text="Primary" />
+                        <ui:Button class="btn" text="Secondary" />
+                        <ui:Button class="btn btn--danger" text="Danger" />
+                        <ui:Button class="btn btn--ghost" text="Ghost" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:ScrollView>
+    </ui:VisualElement>
+</ui:UXML>

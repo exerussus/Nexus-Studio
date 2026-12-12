@@ -36,6 +36,7 @@ SOFTWARE.
 | --- | --- | --- |
 | SDL 3 (https://libsdl.org) | zlib | window, input, IME, Android activity |
 | sokol (https://github.com/floooh/sokol) | zlib | graphics |
+| stb_image (https://github.com/nothings/stb) | public domain or MIT | image decoding |
 | sokol-tools (sokol-shdc) | MIT | shader compiler (build tool) |
 | msdf-atlas-gen (https://github.com/Chlumsky/msdf-atlas-gen) | MIT | font atlas generator (build tool) |
 

@@ -19,6 +19,10 @@ FetchContent_Declare(SDL3
 FetchContent_Declare(sokol
     GIT_REPOSITORY https://github.com/floooh/sokol.git
     GIT_TAG 51ef5c64c42898a9113564830f0a93457cbff426)
+# stb (image decoding), pinned commit
+FetchContent_Declare(stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 
 if(ANDROID)
     # SDLActivity loads libSDL3.so itself, so SDL stays a shared library on Android
@@ -37,7 +41,7 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
 
-FetchContent_MakeAvailable(SDL3 sokol)
+FetchContent_MakeAvailable(SDL3 sokol stb)
 if(ANDROID)
     # shipped inside the APK: no symbol tables (the dynamic symbols stay)
     target_link_options(SDL3-shared PRIVATE "-Wl,--strip-all")
@@ -61,11 +65,11 @@ endforeach()
 add_custom_target(nx_shaders DEPENDS ${NX_SHADER_HEADERS})
 
 # ---- the core ----
-add_library(nx_core STATIC src/nx_core.c src/nx_sokol.c)
+add_library(nx_core STATIC src/nx_core.c src/nx_sokol.c src/nx_image.c)
 add_dependencies(nx_core nx_shaders)
 target_include_directories(nx_core
     PUBLIC include
-    PRIVATE "${NX_SHADER_DIR}" "${sokol_SOURCE_DIR}" src)
+    PRIVATE "${NX_SHADER_DIR}" "${sokol_SOURCE_DIR}" "${stb_SOURCE_DIR}" src)
 if(ANDROID)
     target_link_libraries(nx_core PUBLIC SDL3::SDL3-shared GLESv3 EGL log android)
 else()

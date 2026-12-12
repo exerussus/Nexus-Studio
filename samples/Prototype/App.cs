@@ -120,9 +120,11 @@ internal static unsafe class App
                 }
             }
 
-            fixed (NxQuad* q = Ui.Quads)
+            fixed (NxUiQuad* q = Ui.Quads)
             fixed (NxMeshDraw* m = Meshes)
             {
+                // boxes ignore the texture, so the whole prototype UI is one batch on the font atlas
+                var batch = new NxUiBatch { First = 0, Count = Ui.Count, Texture = Font.Texture, ClipW = -1 };
                 var fd = new NxFrameDesc
                 {
                     Clear = new Vector4(0.106f, 0.114f, 0.137f, 1f),
@@ -130,9 +132,8 @@ internal static unsafe class App
                     MeshCount = meshCount,
                     Quads = q,
                     QuadCount = Ui.Count,
-                    Texture = Font.Texture,
-                    AtlasW = Font.AtlasW,
-                    AtlasH = Font.AtlasH,
+                    Batches = &batch,
+                    BatchCount = 1,
                 };
                 Nx.Frame(&fd);
             }

@@ -72,17 +72,44 @@ public struct NxInfo
     public int Pad;
 }
 
-/// <summary>One UI element: 52 bytes. Color is RGBA8 with red in the lowest byte.</summary>
+/// <summary>UI quad kinds (<see cref="NxUiQuad.Kind"/>).</summary>
+public static class NxQuadKind
+{
+    public const float Box = 0;
+    public const float Glyph = 1;
+    public const float Image = 2;
+}
+
+/// <summary>
+/// One UI quad, 128 bytes (mirror of nx_ui_quad). A rectangle in its own space placed on screen by
+/// screen = (M00*x + M01*y + Tx, M10*x + M11*y + Ty). Colours are RGBA8 with red in the lowest byte.
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
-public struct NxQuad
+public unsafe struct NxUiQuad
 {
     public float X, Y, W, H;
     public float U0, V0, U1, V1;
-    public uint Color;
-    public float Radius;
-    public float Kind;
-    public float PxRange;
-    public float Pad;
+    /// <summary>Top-left, top-right, bottom-right, bottom-left (glyphs: [0] is extra weight in pixels).</summary>
+    public fixed float Radius[4];
+    /// <summary>Left, top, right, bottom.</summary>
+    public fixed float Border[4];
+    public float M00, M01, M10, M11;
+    public float Tx, Ty, Kind, Aux;
+    public uint Fill;
+    /// <summary>Left, top, right, bottom (glyphs: [0] is the outline colour).</summary>
+    public fixed uint BorderColor[4];
+    public float RangeX, RangeY;
+    public float Soft;
+}
+
+/// <summary>Quads drawn with one texture and one scissor rectangle (mirror of nx_ui_batch).</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct NxUiBatch
+{
+    public int First, Count;
+    public uint Texture;
+    public int ClipX, ClipY, ClipW, ClipH;
+    public int Pad;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -101,12 +128,11 @@ public unsafe struct NxFrameDesc
 {
     public Vector4 Clear;
     public NxMeshDraw* Meshes;
-    public NxQuad* Quads;
+    public NxUiQuad* Quads;
+    public NxUiBatch* Batches;
     public int MeshCount;
     public int QuadCount;
-    public uint Texture;
-    public float AtlasW;
-    public float AtlasH;
+    public int BatchCount;
     public int Pad;
 }
 
@@ -135,6 +161,9 @@ public static unsafe partial class Nx
 
     [LibraryImport(Lib, EntryPoint = "nx_texture_create")]
     public static partial uint TextureCreate(int width, int height, void* rgba);
+
+    [LibraryImport(Lib, EntryPoint = "nx_texture_load")]
+    public static partial uint TextureLoad(void* data, nuint size, int* width, int* height);
 
     [LibraryImport(Lib, EntryPoint = "nx_mesh_create")]
     public static partial uint MeshCreate(float* vertices, int vertexCount, ushort* indices, int indexCount);

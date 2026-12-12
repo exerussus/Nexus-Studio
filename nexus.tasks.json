@@ -227,6 +227,67 @@
       "outputs": [
         "artifacts/tools/nexus-ui/nexus-ui.exe"
       ]
+    },
+    "gallery.win": {
+      "summary": "Publish the UI gallery for Windows x64 (NativeAOT) into artifacts/uigallery/win-x64",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/UiGallery/UiGallery.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/uigallery/win-x64",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/uigallery/win-x64/uigallery.exe"
+      ]
+    },
+    "gallery.measure": {
+      "summary": "Run the Windows UI gallery for 300 frames without vsync, print numbers, save the last frame",
+      "program": "artifacts/uigallery/win-x64/uigallery.exe",
+      "args": [],
+      "env": {
+        "NX_FRAMES": "300",
+        "NX_VSYNC": "0",
+        "NX_CAPTURE": "artifacts/uigallery/capture.bmp"
+      },
+      "timeout": 120
+    },
+    "gallery.hover": {
+      "summary": "Like gallery.measure, with the pointer over a point (NX_HOVER) to see hover styles in the screenshot",
+      "program": "artifacts/uigallery/win-x64/uigallery.exe",
+      "args": [],
+      "env": {
+        "NX_FRAMES": "120",
+        "NX_VSYNC": "0",
+        "NX_HOVER": "85,434",
+        "NX_CAPTURE": "artifacts/uigallery/capture-hover.bmp"
+      },
+      "timeout": 120
+    },
+    "gallery.android": {
+      "summary": "Publish the UI gallery for Android arm64 (NativeAOT) and pack artifacts/uigallery/nexus-uigallery.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/UiGallery/UiGallery.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/uigallery/android-arm64",
+        "--nologo"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/uigallery/nexus-uigallery.apk"
+      ]
     }
   }
 }

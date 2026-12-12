@@ -27,8 +27,8 @@
 #include "ui.glsl.h"
 #include "mesh.glsl.h"
 
-#define NX_MAX_QUADS 8192
-#define NX_MAX_TEXTURES 64
+#define NX_MAX_QUADS 16384
+#define NX_MAX_TEXTURES 512
 #define NX_MAX_MESHES 64
 
 typedef struct {
@@ -249,6 +249,32 @@ uint32_t nx_texture_create(int32_t width, int32_t height, const void* rgba) {
     return nx_add_texture(width, height, rgba);
 }
 
+unsigned char* nx_image_decode(const void* data, size_t size, int* w, int* h);
+void nx_image_free(unsigned char* pixels);
+
+uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t* height) {
+    if (!nx.ready) return 0;
+    int w = 0, h = 0;
+    unsigned char* px = nx_image_decode(data, size, &w, &h);
+    if (!px) {
+        SDL_Log("nx: image decode failed");
+        return 0;
+    }
+    /* premultiplied alpha: filtering at transparent edges stays clean and matches the UI blend */
+    for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) {
+        unsigned char* p = px + i * 4;
+        unsigned a = p[3];
+        p[0] = (unsigned char)((p[0] * a + 127) / 255);
+        p[1] = (unsigned char)((p[1] * a + 127) / 255);
+        p[2] = (unsigned char)((p[2] * a + 127) / 255);
+    }
+    uint32_t t = nx_add_texture(w, h, px);
+    nx_image_free(px);
+    if (width) *width = w;
+    if (height) *height = h;
+    return t;
+}
+
 uint32_t nx_mesh_create(const float* vertices, int32_t vertex_count, const uint16_t* indices, int32_t index_count) {
     if (!nx.ready || !vertices || !indices || vertex_count <= 0 || index_count <= 0) return 0;
     if (nx.mesh_count >= NX_MAX_MESHES) return 0;
@@ -335,7 +361,7 @@ int32_t nx_init(const nx_desc* desc) {
     if (!sg_isvalid()) return 4;
 
     nx.quads = sg_make_buffer(&(sg_buffer_desc){
-        .size = NX_MAX_QUADS * sizeof(nx_quad),
+        .size = NX_MAX_QUADS * sizeof(nx_ui_quad),
         .usage = { .vertex_buffer = true, .write_transient = true },
         .label = "nx-quads",
     });
@@ -346,18 +372,27 @@ int32_t nx_init(const nx_desc* desc) {
     nx.ui_pipeline = sg_make_pipeline(&(sg_pipeline_desc){
         .shader = sg_make_shader(ui_shader_desc(sg_query_backend())),
         .layout = {
-            .buffers[0] = { .stride = sizeof(nx_quad), .step_func = SG_VERTEXSTEP_PER_INSTANCE },
+            .buffers[0] = { .stride = sizeof(nx_ui_quad), .step_func = SG_VERTEXSTEP_PER_INSTANCE },
             .attrs = {
-                [ATTR_ui_rect] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_quad, x) },
-                [ATTR_ui_uv] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_quad, u0) },
-                [ATTR_ui_color] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_quad, color) },
-                [ATTR_ui_params] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_quad, radius) },
+                [ATTR_ui_rect] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, x) },
+                [ATTR_ui_uv] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, u0) },
+                [ATTR_ui_radii] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, radius) },
+                [ATTR_ui_borders] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, border) },
+                [ATTR_ui_xform] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, m00) },
+                [ATTR_ui_params] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, tx) },
+                [ATTR_ui_fill] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, fill) },
+                [ATTR_ui_col_l] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) },
+                [ATTR_ui_col_t] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 4 },
+                [ATTR_ui_col_r] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 8 },
+                [ATTR_ui_col_b] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 12 },
+                [ATTR_ui_extra] = { .format = SG_VERTEXFORMAT_FLOAT3, .offset = offsetof(nx_ui_quad, range_x) },
             },
         },
         .primitive_type = SG_PRIMITIVETYPE_TRIANGLE_STRIP,
+        /* the shader outputs premultiplied alpha */
         .colors[0].blend = {
             .enabled = true,
-            .src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA, .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+            .src_factor_rgb = SG_BLENDFACTOR_ONE, .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
             .src_factor_alpha = SG_BLENDFACTOR_ONE, .dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
         },
         .depth = { .compare = SG_COMPAREFUNC_ALWAYS, .write_enabled = false },
@@ -506,9 +541,9 @@ void nx_text_input(int32_t enable, float x, float y, float w, float h) {
 void nx_frame(const nx_frame_desc* f) {
     if (!nx.ready || !f) return;
     int quad_count = f->quad_count < 0 ? 0 : f->quad_count > NX_MAX_QUADS ? NX_MAX_QUADS : f->quad_count;
-    if (quad_count > 0 && f->quads) {
+    if (quad_count > 0 && f->quads && f->batches && f->batch_count > 0) {
         sg_write_buffer_transient(&(sg_write_buffer_desc){
-            .src = { .data = { .ptr = f->quads, .size = (size_t)quad_count * sizeof(nx_quad) } },
+            .src = { .data = { .ptr = f->quads, .size = (size_t)quad_count * sizeof(nx_ui_quad) } },
             .dst = { .buffer = nx.quads },
         });
     } else {
@@ -542,19 +577,33 @@ void nx_frame(const nx_frame_desc* f) {
     }
 
     if (quad_count > 0) {
-        uint32_t t = f->texture < (uint32_t)nx.texture_count ? f->texture : 0;
         sg_apply_pipeline(nx.ui_pipeline);
-        sg_apply_bindings(&(sg_bindings){
-            .vertex_buffers[0] = nx.quads,
-            .views[VIEW_atlas] = nx.textures[t].view,
-            .samplers[SMP_smp] = nx.sampler,
-        });
-        ui_params_t u = {
-            .screen = { (float)nx.width, (float)nx.height },
-            .atlas_size = { f->atlas_w > 0 ? f->atlas_w : 1.0f, f->atlas_h > 0 ? f->atlas_h : 1.0f },
-        };
+        ui_params_t u = { .screen = { (float)nx.width, (float)nx.height, 0.0f, 0.0f } };
         sg_apply_uniforms(UB_ui_params, &SG_RANGE(u));
-        sg_draw(0, 4, quad_count);
+        bool clipped = false;
+        for (int b = 0; b < f->batch_count; b++) {
+            const nx_ui_batch* batch = &f->batches[b];
+            int first = batch->first < 0 ? 0 : batch->first;
+            int count = batch->count;
+            if (first >= quad_count || count <= 0) continue;
+            if (first + count > quad_count) count = quad_count - first;
+            uint32_t t = batch->texture < (uint32_t)nx.texture_count ? batch->texture : 0;
+            /* the batch starts at its first quad through the buffer offset: base instances are not portable to GLES3 */
+            sg_apply_bindings(&(sg_bindings){
+                .vertex_buffers[0] = nx.quads,
+                .vertex_buffer_offsets[0] = first * (int)sizeof(nx_ui_quad),
+                .views[VIEW_atlas] = nx.textures[t].view,
+                .samplers[SMP_smp] = nx.sampler,
+            });
+            if (batch->clip_w >= 0) {
+                sg_apply_scissor_rect(batch->clip_x, batch->clip_y, batch->clip_w, batch->clip_h, true);
+                clipped = true;
+            } else if (clipped) {
+                sg_apply_scissor_rect(0, 0, nx.width, nx.height, true);
+                clipped = false;
+            }
+            sg_draw(0, 4, count);
+        }
     }
 
     sg_end_pass();
