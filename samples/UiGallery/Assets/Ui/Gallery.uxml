@@ -7,6 +7,17 @@
         </ui:VisualElement>
         <ui:ScrollView name="scroll" class="content">
             <ui:VisualElement class="grid">
+                <ui:VisualElement class="card card--wide">
+                    <ui:Label class="card__title" text="Frame loop" />
+                    <ui:VisualElement class="buttons">
+                        <ui:Button name="mode-ondemand" class="btn" text="On demand" />
+                        <ui:Button name="mode-continuous" class="btn" text="Continuous" />
+                        <ui:Button name="mode-limited" class="btn" text="30 fps" />
+                        <ui:Button name="overlay" class="btn btn--ghost" text="Stats overlay" />
+                    </ui:VisualElement>
+                    <ui:Label class="note" text="On demand draws only when something changes; the overlay shows frames, wake-ups, sleep and CPU." />
+                </ui:VisualElement>
+
                 <ui:VisualElement class="card">
                     <ui:Label class="card__title" text="Boxes" />
                     <ui:VisualElement class="swatches">
@@ -57,17 +68,6 @@
                             <ui:Label class="clip__label" text="overflow: hidden" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                </ui:VisualElement>
-
-                <ui:VisualElement class="card card--wide">
-                    <ui:Label class="card__title" text="Frame loop" />
-                    <ui:VisualElement class="buttons">
-                        <ui:Button name="mode-ondemand" class="btn" text="On demand" />
-                        <ui:Button name="mode-continuous" class="btn" text="Continuous" />
-                        <ui:Button name="mode-limited" class="btn" text="30 fps" />
-                        <ui:Button name="overlay" class="btn btn--ghost" text="Stats overlay" />
-                    </ui:VisualElement>
-                    <ui:Label class="note" text="On demand draws only when something changes; the overlay shows frames, wake-ups, sleep and CPU." />
                 </ui:VisualElement>
 
                 <ui:VisualElement class="card card--wide">
