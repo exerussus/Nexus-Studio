@@ -70,6 +70,14 @@ internal static class EnvFiles
             }
         }
 
+        foreach (ToolSpec t in manifest.Tools.Where(t => t.Kind == "url"))
+        {
+            if (Steps.UrlExe(t) is { } exe && File.Exists(exe) && Path.GetDirectoryName(exe) is { } bin)
+            {
+                path.Add(bin);
+            }
+        }
+
         Directory.CreateDirectory(envDir);
         WriteProps(Path.Combine(envDir, "toolchain.props"), props);
         WriteJson(Path.Combine(envDir, "toolchain.env.json"), env, path);

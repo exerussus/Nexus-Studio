@@ -1,0 +1,156 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace NexusStudio.AppCore.Native;
+
+/// <summary>Event kinds of <see cref="NxEvent.Type"/> (mirror of NX_EV_* in nx_core.h).</summary>
+public static class NxEventType
+{
+    public const uint Quit = 1;
+    public const uint Resize = 2;
+    public const uint MouseMove = 3;
+    public const uint MouseDown = 4;
+    public const uint MouseUp = 5;
+    public const uint KeyDown = 6;
+    public const uint KeyUp = 7;
+    public const uint TextInput = 8;
+    public const uint TextEditing = 9;
+    public const uint Suspend = 10;
+    public const uint Resume = 11;
+}
+
+/// <summary>Graphics backends (mirror of NX_BACKEND_*).</summary>
+public static class NxBackend
+{
+    public const int Unknown = 0;
+    public const int D3D11 = 1;
+    public const int Gles3 = 2;
+    public const int GlCore = 3;
+}
+
+/// <summary>SDL key codes the engine reacts to.</summary>
+public static class NxKey
+{
+    public const int Backspace = 0x08;
+    public const int Tab = 0x09;
+    public const int Return = 0x0D;
+    public const int Escape = 0x1B;
+    public const int AcBack = 0x4000011A;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NxEvent
+{
+    public uint Type;
+    public int Key;
+    public uint Mods;
+    public int Button;
+    public float X;
+    public float Y;
+    public int EditStart;
+    public int EditLength;
+    public fixed byte Text[32];
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NxDesc
+{
+    public byte* Title;
+    public int Width;
+    public int Height;
+    public int Vsync;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NxInfo
+{
+    public int Width;
+    public int Height;
+    public float PixelDensity;
+    public float UiScale;
+    public int Backend;
+    public int Pad;
+}
+
+/// <summary>One UI element: 52 bytes. Color is RGBA8 with red in the lowest byte.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct NxQuad
+{
+    public float X, Y, W, H;
+    public float U0, V0, U1, V1;
+    public uint Color;
+    public float Radius;
+    public float Kind;
+    public float PxRange;
+    public float Pad;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NxMeshDraw
+{
+    public uint Mesh;
+    public uint Pad0, Pad1, Pad2;
+    public Matrix4x4 Mvp;
+    public Matrix4x4 Model;
+    public Vector4 Color;
+    public Vector4 Light;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct NxFrameDesc
+{
+    public Vector4 Clear;
+    public NxMeshDraw* Meshes;
+    public NxQuad* Quads;
+    public int MeshCount;
+    public int QuadCount;
+    public uint Texture;
+    public float AtlasW;
+    public float AtlasH;
+    public int Pad;
+}
+
+/// <summary>The native core (nx_core). Linked statically: every call is a direct call.</summary>
+public static unsafe partial class Nx
+{
+    private const string Lib = "nx_core";
+
+    [LibraryImport(Lib, EntryPoint = "nx_init")]
+    public static partial int Init(NxDesc* desc);
+
+    [LibraryImport(Lib, EntryPoint = "nx_shutdown")]
+    public static partial void Shutdown();
+
+    [LibraryImport(Lib, EntryPoint = "nx_poll")]
+    public static partial int Poll(NxEvent* events, int max);
+
+    [LibraryImport(Lib, EntryPoint = "nx_get_info")]
+    public static partial void GetInfo(NxInfo* info);
+
+    [LibraryImport(Lib, EntryPoint = "nx_frame")]
+    public static partial void Frame(NxFrameDesc* frame);
+
+    [LibraryImport(Lib, EntryPoint = "nx_time")]
+    public static partial double Time();
+
+    [LibraryImport(Lib, EntryPoint = "nx_texture_create")]
+    public static partial uint TextureCreate(int width, int height, void* rgba);
+
+    [LibraryImport(Lib, EntryPoint = "nx_mesh_create")]
+    public static partial uint MeshCreate(float* vertices, int vertexCount, ushort* indices, int indexCount);
+
+    [LibraryImport(Lib, EntryPoint = "nx_load_file")]
+    public static partial void* LoadFile(byte* path, nuint* size);
+
+    [LibraryImport(Lib, EntryPoint = "nx_free")]
+    public static partial void Free(void* ptr);
+
+    [LibraryImport(Lib, EntryPoint = "nx_text_input")]
+    public static partial void TextInput(int enable, float x, float y, float w, float h);
+
+    [LibraryImport(Lib, EntryPoint = "nx_log")]
+    public static partial void Log(byte* message);
+
+    [LibraryImport(Lib, EntryPoint = "nx_capture")]
+    public static partial int Capture(byte* path);
+}

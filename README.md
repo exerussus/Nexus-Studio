@@ -63,6 +63,7 @@ Download `NexusSetup` for your system from [Releases](../../releases) and run it
 | `src/Studio/` | editor |
 | `commands/` | command libraries |
 | `samples/` | samples and prototypes |
+| `tools/` | setup and build tools |
 | `tests/` | tests |
 
 Documentation: [docs/en](docs/en).

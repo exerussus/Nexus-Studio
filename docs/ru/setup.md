@@ -16,7 +16,7 @@ Nexus Studio ставит свои инструменты сам. В систе�
 | `licenses` | перечисляет лицензии устанавливаемых инструментов |
 | `env` | заново пишет `.nexus/toolchain.props` и `.nexus/toolchain.env.json` |
 
-Параметры: `--platform windows,android,web,engine|all`, `--yes` (без вопроса перед загрузкой), `--accept-licenses` (принять лицензию Android SDK без вопроса — только если вы её прочли), `--json` (для `check`).
+Параметры: `--platform windows,android,web|all`, `--yes` (без вопроса перед загрузкой), `--accept-licenses` (принять лицензию Android SDK без вопроса — только если вы её прочли), `--json` (для `check`).
 
 Коды выхода: 0 — готово, 1 — ошибка, 2 — неверные аргументы, 3 — чего-то не хватает, 4 — нужен человек (лицензия или ручной шаг).
 
@@ -32,7 +32,9 @@ Nexus Studio ставит свои инструменты сам. В систе�
 | JDK 21 (Eclipse Temurin) | Android |
 | пакеты Android SDK (версии выбирает workload) | Android |
 | Android NDK r28c | Android |
-| CMake + Ninja | разработка движка |
+| CMake 4.5 | Windows, Android, Web |
+| Ninja | Android, Web |
+| sokol-shdc (компилятор шейдеров) | Windows, Android, Web |
 
 ## Куда
 

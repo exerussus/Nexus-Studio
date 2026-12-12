@@ -31,6 +31,7 @@ internal static class Steps
         "adoptium" => CheckJdk(t),
         "android-deps" => CheckAndroidDeps(),
         "sdkmanager" => CheckSdkPackage(t),
+        "url" => CheckUrl(t),
         _ => throw new SetupException(ExitCodes.Failed, $"toolchain.json: unknown kind '{t.Kind}' of '{t.Id}'."),
     };
 
@@ -41,6 +42,7 @@ internal static class Steps
         "adoptium" => InstallJdk(t),
         "android-deps" => Task.Run(InstallAndroidDeps),
         "sdkmanager" => Task.Run(() => InstallSdkPackage(t)),
+        "url" => InstallUrl(t),
         _ => throw new SetupException(ExitCodes.Failed, $"'{t.Id}' cannot be installed automatically."),
     };
 
@@ -244,6 +246,65 @@ internal static class Steps
         // лицензии человек уже принял в начале установки; sdkmanager спрашивает их снова — отвечаем за него
         string yes = string.Concat(Enumerable.Repeat("y" + Environment.NewLine, 32));
         Must(Proc.Run(tool, new[] { "--sdk_root=" + Layout.AndroidSdk, package }, Layout.AndroidSdk, yes), "sdkmanager " + package);
+    }
+
+    // ---------- pinned downloads (CMake, Ninja, sokol-shdc) ----------
+
+    /// <summary>The asset of this host: url, sha256, optional exe override.</summary>
+    private static JsonObject? Asset(ToolSpec t) => t.Raw["assets"]?[Layout.Host] as JsonObject;
+
+    /// <summary>Full path of the tool's program on this host, or null if the tool has no build for it.</summary>
+    public static string? UrlExe(ToolSpec t)
+    {
+        if (Asset(t) is not { } asset)
+        {
+            return null;
+        }
+
+        string rel = asset["exe"]?.GetValue<string>() ?? t.Str("exe") ?? t.Id;
+        string path = Path.Combine(Layout.UnderRoot(t.Str("dir") ?? t.Id), rel.Replace('/', Path.DirectorySeparatorChar));
+        return Layout.IsWindows && !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? path + ".exe" : path;
+    }
+
+    private static Status CheckUrl(ToolSpec t)
+    {
+        string? exe = UrlExe(t);
+        if (exe == null && t.Raw["optional"]?.GetValue<bool>() == true)
+        {
+            return new Status(State.Ok, "optional, no build for " + Layout.Host);
+        }
+
+        if (exe == null)
+        {
+            return new Status(State.Manual, $"no build of {t.Title} for {Layout.Host}; install it yourself and put it on PATH");
+        }
+
+        return File.Exists(exe) ? new Status(State.Ok, exe) : new Status(State.Missing, "not found: " + exe);
+    }
+
+    private static async Task InstallUrl(ToolSpec t)
+    {
+        JsonObject asset = Asset(t) ?? throw new SetupException(ExitCodes.Failed, $"No build of {t.Title} for {Layout.Host}.");
+        string url = asset["url"]?.GetValue<string>() ?? throw new SetupException(ExitCodes.Failed, $"toolchain.json: '{t.Id}' has no url for {Layout.Host}.");
+        string sha = asset["sha256"]?.GetValue<string>() ?? throw new SetupException(ExitCodes.Failed, $"toolchain.json: '{t.Id}' has no sha256 for {Layout.Host}.");
+        string name = Path.GetFileName(new Uri(url).AbsolutePath);
+        // одинаковые имена файлов разных инструментов (ninja-win.zip) не должны путаться в кэше
+        string cached = await Net.Download(url, t.Id + "-" + sha[..12] + "-" + name, 0, sha).ConfigureAwait(false);
+        string dir = Layout.UnderRoot(t.Str("dir") ?? t.Id);
+        if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+        {
+            Net.Extract(cached, dir);
+            return;
+        }
+
+        string exe = UrlExe(t) ?? throw new SetupException(ExitCodes.Failed, "No program path for " + t.Id);
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.Copy(cached, exe, true);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
     }
 
     // ---------- helpers ----------

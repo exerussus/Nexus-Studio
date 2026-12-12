@@ -66,6 +66,112 @@
         "NEXUS_TOOLCHAINS": "%TEMP%\\nexus-selftest\\toolchains"
       },
       "timeout": 1800
+    },
+    "native.win": {
+      "summary": "Build the native core for Windows x64 (CMake workflow preset)",
+      "program": "cmake",
+      "args": [
+        "--workflow",
+        "--preset",
+        "win-x64"
+      ],
+      "cwd": "native",
+      "timeout": 1800,
+      "env": {
+        "VSLANG": "1033"
+      }
+    },
+    "native.android": {
+      "summary": "Build the native core for Android arm64 (CMake workflow preset)",
+      "program": "cmake",
+      "args": [
+        "--workflow",
+        "--preset",
+        "android-arm64"
+      ],
+      "cwd": "native",
+      "timeout": 1800,
+      "env": {
+        "VSLANG": "1033"
+      }
+    },
+    "font.atlas": {
+      "summary": "Regenerate the prototype font atlas (MTSDF, Latin + Cyrillic) into samples/Prototype/assets",
+      "program": "msdf-atlas-gen",
+      "args": [
+        "-font",
+        "fonts/NotoSans-Regular.ttf",
+        "-charset",
+        "fonts/charset.txt",
+        "-type",
+        "mtsdf",
+        "-format",
+        "bin",
+        "-imageout",
+        "font.rgba",
+        "-json",
+        "font.json",
+        "-size",
+        "32",
+        "-pxrange",
+        "6",
+        "-yorigin",
+        "top",
+        "-pxalign",
+        "on"
+      ],
+      "cwd": "samples/Prototype/assets",
+      "timeout": 300,
+      "outputs": [
+        "samples/Prototype/assets/font.rgba",
+        "samples/Prototype/assets/font.json"
+      ]
+    },
+    "proto.win": {
+      "summary": "Publish the prototype for Windows x64 (NativeAOT) into artifacts/prototype/win-x64",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/Prototype/Prototype.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/prototype/win-x64",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/prototype/win-x64/prototype.exe"
+      ]
+    },
+    "proto.measure": {
+      "summary": "Run the Windows prototype for 600 frames without vsync, print numbers, save the last frame",
+      "program": "artifacts/prototype/win-x64/prototype.exe",
+      "args": [],
+      "env": {
+        "NX_FRAMES": "600",
+        "NX_VSYNC": "0",
+        "NX_CAPTURE": "artifacts/prototype/capture.bmp"
+      },
+      "timeout": 120
+    },
+    "proto.android": {
+      "summary": "Publish the prototype for Android arm64 (NativeAOT, libmain.so) into artifacts/prototype/android-arm64",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/Prototype/Prototype.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/prototype/android-arm64",
+        "--nologo"
+      ],
+      "timeout": 900
     }
   }
 }

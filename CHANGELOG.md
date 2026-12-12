@@ -3,6 +3,20 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.3.0] — 2026-12-12
+
+### Added
+- Native core `nx_core` (`native/`): SDL3 3.4.22 for window, input and IME, sokol_gfx for drawing (D3D11 on Windows, GLES3 on Android). Built with CMake presets: `cmake --workflow --preset win-x64` / `android-arm64`.
+- Shaders written once and compiled by sokol-shdc for HLSL and GLSL ES: instanced UI quads (rounded rectangles, MSDF glyphs) and a lit mesh.
+- `src/AppCore.Native`: C# bindings of the core (`LibraryImport`, blittable structs, frame command buffer); linked statically, every call is direct.
+- `samples/Prototype`: button, Latin and Cyrillic MSDF text (Noto Sans, OFL), text field with IME, rotating lit cube, on-screen frame time and per-frame allocations. Measurement mode via `NX_FRAMES`, `NX_VSYNC`, `NX_CAPTURE`.
+- Android build from Windows: NativeAOT `libmain.so` (linux-bionic-arm64) linked with the NDK, and `tools/ApkBuild` — an APK packer on the SDK tools (javac, d8, aapt2, zipalign, apksigner), no Gradle.
+- Setup installs CMake 4.5, Ninja 1.13, sokol-shdc and (optionally) msdf-atlas-gen, pinned by sha256.
+- Building guide (`docs/en/building.md`, `docs/ru/building.md`).
+
+### Changed
+- The `engine` setup platform is gone: the native-core tools now come with Windows, Android and Web.
+
 ## [0.2.0] — 2026-12-11
 
 ### Added

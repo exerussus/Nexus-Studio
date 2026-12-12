@@ -13,7 +13,6 @@ internal static class Wizard
         ["windows"] = "Windows desktop",
         ["android"] = "Android",
         ["web"] = "Web",
-        ["engine"] = "Engine development (native core: CMake, Ninja)",
     };
 
     public static async Task<int> Run(Manifest manifest)

@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Stage 1 prototype: SDL3 + sokol_gfx core, NativeAOT, a button, MSDF text, a text field with IME
+    and a lit mesh. Build the native core first (nexus-dev run "Nexus Studio" native.win), then
+    publish: dotnet publish -c Release -r win-x64.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>prototype</AssemblyName>
+    <RootNamespace>NexusStudio.Prototype</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <NxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android-arm64</NxNativeRid>
+    <NxNativeRid Condition="'$(NxNativeRid)' == ''">$(RuntimeIdentifier)</NxNativeRid>
+    <NxNativeDir>$(MSBuildThisFileDirectory)../../build/native/$(NxNativeRid)/</NxNativeDir>
+  </PropertyGroup>
+
+  <!--
+    Android: a shared library (libmain.so) that SDLActivity loads; SDL_main is its entry point.
+    NativeAOT normally refuses to compile for another OS from Windows because it has no linker
+    and libraries for it; the Android NDK provides both, so its clang and sysroot are used.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <AssemblyName>main</AssemblyName>
+    <OutputType>Library</OutputType>
+    <NativeLib>Shared</NativeLib>
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+    <NxNdkHost Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows-x86_64</NxNdkHost>
+    <NxNdkHost Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-x86_64</NxNdkHost>
+    <NxNdkHost Condition="$([MSBuild]::IsOSPlatform('OSX'))">darwin-x86_64</NxNdkHost>
+    <NxExe Condition="$([MSBuild]::IsOSPlatform('Windows'))">.exe</NxExe>
+    <NxNdkBin>$(AndroidNdkDirectory)/toolchains/llvm/prebuilt/$(NxNdkHost)/bin/</NxNdkBin>
+    <!-- found through PATH: the NativeAOT targets probe the linker with `where`, which takes names only -->
+    <CppCompilerAndLinker>clang</CppCompilerAndLinker>
+    <ObjCopyName>llvm-objcopy</ObjCopyName>
+    <SysRoot>$(AndroidNdkDirectory)/toolchains/llvm/prebuilt/$(NxNdkHost)/sysroot</SysRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AppCore.Native/AppCore.Native.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="assets/font.json;assets/font.rgba" Link="assets/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- puts the NDK's clang in front of PATH for this build only (child processes inherit it) -->
+  <UsingTask TaskName="NxPrependPath" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Dir ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var path = System.Environment.GetEnvironmentVariable("PATH") ?? "";
+        if (!path.StartsWith(Dir)) System.Environment.SetEnvironmentVariable("PATH", Dir + System.IO.Path.PathSeparator + path);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="NxNdkOnPath" BeforeTargets="SetupOSSpecificProps" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <Error Condition="!Exists('$(NxNdkBin)clang$(NxExe)')" Text="Android NDK not found ($(NxNdkBin)). Run setup with the Android platform." />
+    <NxPrependPath Dir="$([System.IO.Path]::GetFullPath('$(NxNdkBin)'))" />
+  </Target>
+
+  <!-- Android: after publishing libmain.so, pack the APK (tools/ApkBuild, no Gradle) -->
+  <Target Name="NxApk" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <PropertyGroup>
+      <NxSdlJava>$(NxNativeDir)_deps/sdl3-src/android-project/app/src/main/java</NxSdlJava>
+      <NxApkOut>$(MSBuildThisFileDirectory)../../artifacts/prototype/nexus-prototype.apk</NxApkOut>
+      <NxApkTool>$(MSBuildThisFileDirectory)../../tools/ApkBuild/ApkBuild.csproj</NxApkTool>
+    </PropertyGroup>
+    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(MSBuildThisFileDirectory)android/AndroidManifest.xml&quot; --java &quot;$(NxSdlJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)assets/font.rgba=assets/font.rgba&quot; --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
+  </Target>
+
+  <Import Project="$(NxNativeDir)nx_link.props" Condition="'$(NxNativeRid)' != '' And Exists('$(NxNativeDir)nx_link.props')" />
+
+  <Target Name="NxCheckNative" BeforeTargets="Build" Condition="'$(PublishAot)' == 'true' And '$(NxNativeRid)' != ''">
+    <Error Condition="!Exists('$(NxNativeDir)nx_link.props')"
+           Text="The native core for $(NxNativeRid) is not built. Run: cmake --workflow --preset $(NxNativeRid) (in native/)" />
+  </Target>
+</Project>

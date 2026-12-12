@@ -16,7 +16,7 @@ Nexus Studio installs its own toolchain. Nothing goes to system folders and no a
 | `licenses` | lists the licenses of the tools to be installed |
 | `env` | rewrites `.nexus/toolchain.props` and `.nexus/toolchain.env.json` |
 
-Options: `--platform windows,android,web,engine|all`, `--yes` (no prompt before downloading), `--accept-licenses` (accept the Android SDK license without a prompt — only after you have read it), `--json` (for `check`).
+Options: `--platform windows,android,web|all`, `--yes` (no prompt before downloading), `--accept-licenses` (accept the Android SDK license without a prompt — only after you have read it), `--json` (for `check`).
 
 Exit codes: 0 ok, 1 failed, 2 bad arguments, 3 something is missing, 4 needs a person (a license or a manual step).
 
@@ -32,7 +32,9 @@ The list lives in [`toolchain.json`](../../toolchain.json):
 | JDK 21 (Eclipse Temurin) | Android |
 | Android SDK packages (versions chosen by the workload) | Android |
 | Android NDK r28c | Android |
-| CMake + Ninja | engine development |
+| CMake 4.5 | Windows, Android, Web |
+| Ninja | Android, Web |
+| sokol-shdc (shader compiler) | Windows, Android, Web |
 
 ## Where
 

@@ -1,0 +1,573 @@
+/*
+    Nexus Studio native core: window, input and IME through SDL3, drawing through sokol_gfx.
+    Windows renders with D3D11 (device and swapchain created here), Android and desktop
+    Linux with GL (context from SDL).
+*/
+#include "nx_backend.h"
+#include "nx_core.h"
+
+#include <SDL3/SDL.h>
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
+#include <string.h>
+
+#if defined(SOKOL_D3D11)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#define COBJMACROS
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
+#elif defined(__ANDROID__)
+#include <GLES3/gl3.h>
+#endif
+
+#include "sokol_gfx.h"
+#include "ui.glsl.h"
+#include "mesh.glsl.h"
+
+#define NX_MAX_QUADS 8192
+#define NX_MAX_TEXTURES 64
+#define NX_MAX_MESHES 64
+
+typedef struct {
+    sg_image image;
+    sg_view view;
+} nx_texture;
+
+typedef struct {
+    sg_buffer vertices;
+    sg_buffer indices;
+    int index_count;
+} nx_mesh;
+
+static struct {
+    bool ready;
+    SDL_Window* window;
+    int width, height;
+    bool vsync;
+    uint64_t t0;
+#if defined(SOKOL_D3D11)
+    ID3D11Device* device;
+    ID3D11DeviceContext* context;
+    IDXGISwapChain* swapchain;
+    ID3D11Texture2D* color_tex;
+    ID3D11RenderTargetView* rtv;
+    ID3D11Texture2D* depth_tex;
+    ID3D11DepthStencilView* dsv;
+#else
+    SDL_GLContext gl;
+#endif
+    sg_buffer quads;
+    sg_pipeline ui_pipeline;
+    sg_pipeline mesh_pipeline;
+    sg_sampler sampler;
+    nx_texture textures[NX_MAX_TEXTURES];
+    int texture_count;
+    nx_mesh meshes[NX_MAX_MESHES];
+    int mesh_count;
+    char capture_path[512];  /* taken after the next frame is drawn, before it is presented */
+} nx;
+
+/* ------------------------------------------------------------------ logging */
+
+static void nx_sokol_log(const char* tag, uint32_t level, uint32_t item, const char* message, uint32_t line,
+                         const char* file, void* user) {
+    (void)tag; (void)file; (void)user;
+    SDL_LogPriority prio = level == 0 ? SDL_LOG_PRIORITY_CRITICAL : level == 1 ? SDL_LOG_PRIORITY_ERROR
+                         : level == 2 ? SDL_LOG_PRIORITY_WARN : SDL_LOG_PRIORITY_INFO;
+    SDL_LogMessage(SDL_LOG_CATEGORY_RENDER, prio, "sokol_gfx: %s (item %u, line %u)", message ? message : "", item, line);
+}
+
+void nx_log(const char* message) {
+    SDL_Log("%s", message ? message : "");
+}
+
+/* ------------------------------------------------------------------ device glue */
+
+#if defined(SOKOL_D3D11)
+/* {6f15aaf2-d208-4e89-9ab4-489535d34f9c} */
+static const IID nx_IID_ID3D11Texture2D = { 0x6f15aaf2, 0xd208, 0x4e89, { 0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c } };
+
+static void nx_d3d11_release_views(void) {
+    if (nx.rtv) { ID3D11RenderTargetView_Release(nx.rtv); nx.rtv = NULL; }
+    if (nx.color_tex) { ID3D11Texture2D_Release(nx.color_tex); nx.color_tex = NULL; }
+    if (nx.dsv) { ID3D11DepthStencilView_Release(nx.dsv); nx.dsv = NULL; }
+    if (nx.depth_tex) { ID3D11Texture2D_Release(nx.depth_tex); nx.depth_tex = NULL; }
+}
+
+static bool nx_d3d11_create_views(void) {
+    if (FAILED(IDXGISwapChain_GetBuffer(nx.swapchain, 0, &nx_IID_ID3D11Texture2D, (void**)&nx.color_tex))) return false;
+    if (FAILED(ID3D11Device_CreateRenderTargetView(nx.device, (ID3D11Resource*)nx.color_tex, NULL, &nx.rtv))) return false;
+    D3D11_TEXTURE2D_DESC ds = {
+        .Width = (UINT)nx.width, .Height = (UINT)nx.height, .MipLevels = 1, .ArraySize = 1,
+        .Format = DXGI_FORMAT_D24_UNORM_S8_UINT, .SampleDesc = { 1, 0 },
+        .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_DEPTH_STENCIL,
+    };
+    if (FAILED(ID3D11Device_CreateTexture2D(nx.device, &ds, NULL, &nx.depth_tex))) return false;
+    if (FAILED(ID3D11Device_CreateDepthStencilView(nx.device, (ID3D11Resource*)nx.depth_tex, NULL, &nx.dsv))) return false;
+    return true;
+}
+
+static bool nx_device_init(void) {
+    HWND hwnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(nx.window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+    if (!hwnd) { SDL_Log("nx: no HWND"); return false; }
+    DXGI_SWAP_CHAIN_DESC sd = {
+        .BufferDesc = { .Width = (UINT)nx.width, .Height = (UINT)nx.height, .Format = DXGI_FORMAT_B8G8R8A8_UNORM },
+        .SampleDesc = { 1, 0 },
+        .BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT,
+        .BufferCount = 2,
+        .OutputWindow = hwnd,
+        .Windowed = TRUE,
+        .SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD,
+    };
+    UINT flags = D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0 };
+    D3D_FEATURE_LEVEL got;
+    HRESULT hr = D3D11CreateDeviceAndSwapChain(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, flags, levels, 1, D3D11_SDK_VERSION,
+                                               &sd, &nx.swapchain, &nx.device, &got, &nx.context);
+    if (FAILED(hr)) { SDL_Log("nx: D3D11CreateDeviceAndSwapChain failed 0x%08lx", (unsigned long)hr); return false; }
+    return nx_d3d11_create_views();
+}
+
+static void nx_device_resize(void) {
+    nx_d3d11_release_views();
+    IDXGISwapChain_ResizeBuffers(nx.swapchain, 2, (UINT)nx.width, (UINT)nx.height, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
+    nx_d3d11_create_views();
+}
+
+static sg_environment nx_environment(void) {
+    return (sg_environment){
+        .defaults = { .color_format = SG_PIXELFORMAT_BGRA8, .depth_format = SG_PIXELFORMAT_DEPTH_STENCIL, .sample_count = 1 },
+        .d3d11 = { .device = nx.device, .device_context = nx.context },
+    };
+}
+
+static sg_swapchain nx_swapchain(void) {
+    return (sg_swapchain){
+        .width = nx.width, .height = nx.height, .sample_count = 1,
+        .color_format = SG_PIXELFORMAT_BGRA8, .depth_format = SG_PIXELFORMAT_DEPTH_STENCIL,
+        .d3d11 = { .render_view = nx.rtv, .depth_stencil_view = nx.dsv },
+    };
+}
+
+static void nx_present(void) {
+    IDXGISwapChain_Present(nx.swapchain, nx.vsync ? 1 : 0, 0);
+}
+
+static void nx_device_shutdown(void) {
+    nx_d3d11_release_views();
+    if (nx.swapchain) IDXGISwapChain_Release(nx.swapchain);
+    if (nx.context) ID3D11DeviceContext_Release(nx.context);
+    if (nx.device) ID3D11Device_Release(nx.device);
+    nx.swapchain = NULL; nx.context = NULL; nx.device = NULL;
+}
+
+static int nx_capture_impl(const char* path) {
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(nx.color_tex, &desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = NULL;
+    if (FAILED(ID3D11Device_CreateTexture2D(nx.device, &desc, NULL, &staging))) return 1;
+    ID3D11DeviceContext_CopyResource(nx.context, (ID3D11Resource*)staging, (ID3D11Resource*)nx.color_tex);
+    D3D11_MAPPED_SUBRESOURCE m;
+    int result = 1;
+    if (SUCCEEDED(ID3D11DeviceContext_Map(nx.context, (ID3D11Resource*)staging, 0, D3D11_MAP_READ, 0, &m))) {
+        SDL_Surface* s = SDL_CreateSurfaceFrom((int)desc.Width, (int)desc.Height, SDL_PIXELFORMAT_ARGB8888, m.pData, (int)m.RowPitch);
+        if (s) {
+            result = SDL_SaveBMP(s, path) ? 0 : 1;
+            SDL_DestroySurface(s);
+        }
+        ID3D11DeviceContext_Unmap(nx.context, (ID3D11Resource*)staging, 0);
+    }
+    ID3D11Texture2D_Release(staging);
+    return result;
+}
+
+#else /* GL */
+
+static bool nx_device_init(void) {
+    nx.gl = SDL_GL_CreateContext(nx.window);
+    if (!nx.gl) { SDL_Log("nx: SDL_GL_CreateContext failed: %s", SDL_GetError()); return false; }
+    SDL_GL_MakeCurrent(nx.window, nx.gl);
+    SDL_GL_SetSwapInterval(nx.vsync ? 1 : 0);
+    return true;
+}
+
+static void nx_device_resize(void) {}
+
+static sg_environment nx_environment(void) {
+    return (sg_environment){
+        .defaults = { .color_format = SG_PIXELFORMAT_RGBA8, .depth_format = SG_PIXELFORMAT_DEPTH_STENCIL, .sample_count = 1 },
+    };
+}
+
+static sg_swapchain nx_swapchain(void) {
+    return (sg_swapchain){
+        .width = nx.width, .height = nx.height, .sample_count = 1,
+        .color_format = SG_PIXELFORMAT_RGBA8, .depth_format = SG_PIXELFORMAT_DEPTH_STENCIL,
+        .gl = { .framebuffer = 0 },
+    };
+}
+
+static void nx_present(void) {
+    SDL_GL_SwapWindow(nx.window);
+}
+
+static void nx_device_shutdown(void) {
+    if (nx.gl) SDL_GL_DestroyContext(nx.gl);
+    nx.gl = NULL;
+}
+
+static int nx_capture_impl(const char* path) {
+    (void)path;
+    return 1; /* not needed on GL yet */
+}
+#endif
+
+/* ------------------------------------------------------------------ resources */
+
+static uint32_t nx_add_texture(int w, int h, const void* rgba) {
+    if (nx.texture_count >= NX_MAX_TEXTURES) return 0;
+    sg_image img = sg_make_image(&(sg_image_desc){
+        .width = w, .height = h, .pixel_format = SG_PIXELFORMAT_RGBA8,
+        .data = { .ptr = rgba, .size = (size_t)w * (size_t)h * 4 },
+        .label = "nx-texture",
+    });
+    if (sg_query_image_state(img) != SG_RESOURCESTATE_VALID) return 0;
+    sg_view view = sg_make_view(&(sg_view_desc){ .texture = { .image = img } });
+    nx.textures[nx.texture_count] = (nx_texture){ img, view };
+    return (uint32_t)nx.texture_count++;
+}
+
+uint32_t nx_texture_create(int32_t width, int32_t height, const void* rgba) {
+    if (!nx.ready || width <= 0 || height <= 0 || !rgba) return 0;
+    return nx_add_texture(width, height, rgba);
+}
+
+uint32_t nx_mesh_create(const float* vertices, int32_t vertex_count, const uint16_t* indices, int32_t index_count) {
+    if (!nx.ready || !vertices || !indices || vertex_count <= 0 || index_count <= 0) return 0;
+    if (nx.mesh_count >= NX_MAX_MESHES) return 0;
+    int slot = nx.mesh_count == 0 ? 1 : nx.mesh_count; /* handle 0 means failure */
+    nx.meshes[slot] = (nx_mesh){
+        .vertices = sg_make_buffer(&(sg_buffer_desc){
+            .data = { .ptr = vertices, .size = (size_t)vertex_count * 6 * sizeof(float) }, .label = "nx-mesh-vb" }),
+        .indices = sg_make_buffer(&(sg_buffer_desc){
+            .usage = { .index_buffer = true },
+            .data = { .ptr = indices, .size = (size_t)index_count * sizeof(uint16_t) }, .label = "nx-mesh-ib" }),
+        .index_count = index_count,
+    };
+    nx.mesh_count = slot + 1;
+    return (uint32_t)slot;
+}
+
+void* nx_load_file(const char* path, size_t* size) {
+    if (!path) return NULL;
+#if defined(__ANDROID__)
+    /* relative paths are APK assets */
+    return SDL_LoadFile(path, size);
+#else
+    char full[1024];
+    const char* base = SDL_GetBasePath();
+    SDL_snprintf(full, sizeof(full), "%s%s", base ? base : "", path);
+    return SDL_LoadFile(full, size);
+#endif
+}
+
+void nx_free(void* ptr) {
+    SDL_free(ptr);
+}
+
+/* ------------------------------------------------------------------ lifecycle */
+
+static void nx_update_size(void) {
+    SDL_GetWindowSizeInPixels(nx.window, &nx.width, &nx.height);
+    if (nx.width < 1) nx.width = 1;
+    if (nx.height < 1) nx.height = 1;
+}
+
+int32_t nx_init(const nx_desc* desc) {
+    if (nx.ready) return 0;
+    nx.t0 = SDL_GetTicksNS();
+    SDL_SetMainReady();
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
+        SDL_Log("nx: SDL_Init failed: %s", SDL_GetError());
+        return 1;
+    }
+    nx.vsync = desc ? desc->vsync != 0 : true;
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#if !defined(SOKOL_D3D11)
+    flags |= SDL_WINDOW_OPENGL;
+#if defined(SOKOL_GLES3)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#endif
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#endif
+#if defined(__ANDROID__)
+    flags |= SDL_WINDOW_FULLSCREEN;
+#endif
+    int w = desc && desc->width > 0 ? desc->width : 1280;
+    int h = desc && desc->height > 0 ? desc->height : 720;
+    nx.window = SDL_CreateWindow(desc && desc->title ? desc->title : "Nexus Studio", w, h, flags);
+    if (!nx.window) {
+        SDL_Log("nx: SDL_CreateWindow failed: %s", SDL_GetError());
+        return 2;
+    }
+    nx_update_size();
+    if (!nx_device_init()) return 3;
+
+    sg_setup(&(sg_desc){
+        .environment = nx_environment(),
+        .logger = { .func = nx_sokol_log },
+    });
+    if (!sg_isvalid()) return 4;
+
+    nx.quads = sg_make_buffer(&(sg_buffer_desc){
+        .size = NX_MAX_QUADS * sizeof(nx_quad),
+        .usage = { .vertex_buffer = true, .write_transient = true },
+        .label = "nx-quads",
+    });
+    nx.sampler = sg_make_sampler(&(sg_sampler_desc){
+        .min_filter = SG_FILTER_LINEAR, .mag_filter = SG_FILTER_LINEAR,
+        .wrap_u = SG_WRAP_CLAMP_TO_EDGE, .wrap_v = SG_WRAP_CLAMP_TO_EDGE,
+    });
+    nx.ui_pipeline = sg_make_pipeline(&(sg_pipeline_desc){
+        .shader = sg_make_shader(ui_shader_desc(sg_query_backend())),
+        .layout = {
+            .buffers[0] = { .stride = sizeof(nx_quad), .step_func = SG_VERTEXSTEP_PER_INSTANCE },
+            .attrs = {
+                [ATTR_ui_rect] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_quad, x) },
+                [ATTR_ui_uv] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_quad, u0) },
+                [ATTR_ui_color] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_quad, color) },
+                [ATTR_ui_params] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_quad, radius) },
+            },
+        },
+        .primitive_type = SG_PRIMITIVETYPE_TRIANGLE_STRIP,
+        .colors[0].blend = {
+            .enabled = true,
+            .src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA, .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+            .src_factor_alpha = SG_BLENDFACTOR_ONE, .dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+        },
+        .depth = { .compare = SG_COMPAREFUNC_ALWAYS, .write_enabled = false },
+        .label = "nx-ui",
+    });
+    nx.mesh_pipeline = sg_make_pipeline(&(sg_pipeline_desc){
+        .shader = sg_make_shader(mesh_shader_desc(sg_query_backend())),
+        .layout = {
+            .attrs = {
+                [ATTR_mesh_pos] = { .format = SG_VERTEXFORMAT_FLOAT3 },
+                [ATTR_mesh_normal] = { .format = SG_VERTEXFORMAT_FLOAT3 },
+            },
+        },
+        .index_type = SG_INDEXTYPE_UINT16,
+        .cull_mode = SG_CULLMODE_BACK,
+        .face_winding = SG_FACEWINDING_CCW,
+        .depth = { .compare = SG_COMPAREFUNC_LESS_EQUAL, .write_enabled = true },
+        .label = "nx-mesh",
+    });
+
+    /* texture 0: one white pixel, so untextured quads still have something bound */
+    static const uint8_t white[4] = { 255, 255, 255, 255 };
+    nx_add_texture(1, 1, white);
+    nx.ready = true;
+    return 0;
+}
+
+void nx_shutdown(void) {
+    if (!nx.ready) return;
+    sg_shutdown();
+    nx_device_shutdown();
+    SDL_DestroyWindow(nx.window);
+    SDL_Quit();
+    memset(&nx, 0, sizeof(nx));
+}
+
+double nx_time(void) {
+    return (double)(SDL_GetTicksNS() - nx.t0) * 1e-9;
+}
+
+void nx_get_info(nx_info* info) {
+    if (!info) return;
+    memset(info, 0, sizeof(*info));
+    if (!nx.ready) return;
+    info->width = nx.width;
+    info->height = nx.height;
+    info->pixel_density = SDL_GetWindowPixelDensity(nx.window);
+    info->ui_scale = SDL_GetWindowDisplayScale(nx.window);
+    switch (sg_query_backend()) {
+        case SG_BACKEND_D3D11: info->backend = NX_BACKEND_D3D11; break;
+        case SG_BACKEND_GLES3: info->backend = NX_BACKEND_GLES3; break;
+        case SG_BACKEND_GLCORE: info->backend = NX_BACKEND_GLCORE; break;
+        default: info->backend = NX_BACKEND_UNKNOWN; break;
+    }
+}
+
+/* ------------------------------------------------------------------ events */
+
+static void nx_copy_text(char* dst, const char* src) {
+    size_t n = src ? SDL_strlen(src) : 0;
+    if (n > 31) {
+        n = 31;
+        while (n > 0 && ((unsigned char)src[n] & 0xC0) == 0x80) n--; /* do not cut a UTF-8 sequence */
+    }
+    if (n) memcpy(dst, src, n);
+    dst[n] = 0;
+}
+
+int32_t nx_poll(nx_event* events, int32_t max) {
+    if (!nx.ready || !events || max <= 0) return 0;
+    int32_t count = 0;
+    float density = SDL_GetWindowPixelDensity(nx.window);
+    SDL_Event e;
+    while (count < max && SDL_PollEvent(&e)) {
+        nx_event* o = &events[count];
+        memset(o, 0, sizeof(*o));
+        switch (e.type) {
+            case SDL_EVENT_QUIT:
+                o->type = NX_EV_QUIT;
+                break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                nx_update_size();
+                nx_device_resize();
+                o->type = NX_EV_RESIZE;
+                o->x = (float)nx.width;
+                o->y = (float)nx.height;
+                break;
+            case SDL_EVENT_MOUSE_MOTION:
+                o->type = NX_EV_MOUSE_MOVE;
+                o->x = e.motion.x * density;
+                o->y = e.motion.y * density;
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+                o->type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? NX_EV_MOUSE_DOWN : NX_EV_MOUSE_UP;
+                o->button = e.button.button;
+                o->x = e.button.x * density;
+                o->y = e.button.y * density;
+                break;
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+                o->type = e.type == SDL_EVENT_KEY_DOWN ? NX_EV_KEY_DOWN : NX_EV_KEY_UP;
+                o->key = (int32_t)e.key.key;
+                o->mods = e.key.mod;
+                o->button = e.key.repeat ? 1 : 0;
+                break;
+            case SDL_EVENT_TEXT_INPUT:
+                o->type = NX_EV_TEXT_INPUT;
+                nx_copy_text(o->text, e.text.text);
+                break;
+            case SDL_EVENT_TEXT_EDITING:
+                o->type = NX_EV_TEXT_EDITING;
+                nx_copy_text(o->text, e.edit.text);
+                o->edit_start = e.edit.start;
+                o->edit_length = e.edit.length;
+                break;
+            case SDL_EVENT_DID_ENTER_BACKGROUND:
+                o->type = NX_EV_SUSPEND;
+                break;
+            case SDL_EVENT_WILL_ENTER_FOREGROUND:
+                o->type = NX_EV_RESUME;
+                break;
+            default:
+                continue;
+        }
+        count++;
+    }
+    return count;
+}
+
+void nx_text_input(int32_t enable, float x, float y, float w, float h) {
+    if (!nx.ready) return;
+    if (enable) {
+        float density = SDL_GetWindowPixelDensity(nx.window);
+        if (density <= 0) density = 1;
+        SDL_Rect r = { (int)(x / density), (int)(y / density), (int)(w / density), (int)(h / density) };
+        SDL_SetTextInputArea(nx.window, &r, 0);
+        if (!SDL_TextInputActive(nx.window)) SDL_StartTextInput(nx.window);
+    } else if (SDL_TextInputActive(nx.window)) {
+        SDL_StopTextInput(nx.window);
+    }
+}
+
+/* ------------------------------------------------------------------ frame */
+
+void nx_frame(const nx_frame_desc* f) {
+    if (!nx.ready || !f) return;
+    int quad_count = f->quad_count < 0 ? 0 : f->quad_count > NX_MAX_QUADS ? NX_MAX_QUADS : f->quad_count;
+    if (quad_count > 0 && f->quads) {
+        sg_write_buffer_transient(&(sg_write_buffer_desc){
+            .src = { .data = { .ptr = f->quads, .size = (size_t)quad_count * sizeof(nx_quad) } },
+            .dst = { .buffer = nx.quads },
+        });
+    } else {
+        quad_count = 0;
+    }
+
+    sg_begin_pass(&(sg_pass){
+        .action = {
+            .colors[0] = { .load_action = SG_LOADACTION_CLEAR,
+                           .clear_value = { f->clear[0], f->clear[1], f->clear[2], f->clear[3] } },
+            .depth = { .load_action = SG_LOADACTION_CLEAR, .clear_value = 1.0f },
+        },
+        .swapchain = nx_swapchain(),
+    });
+
+    if (f->mesh_count > 0 && f->meshes) {
+        sg_apply_pipeline(nx.mesh_pipeline);
+        for (int i = 0; i < f->mesh_count; i++) {
+            const nx_mesh_draw* d = &f->meshes[i];
+            if (d->mesh == 0 || (int)d->mesh >= nx.mesh_count) continue;
+            const nx_mesh* m = &nx.meshes[d->mesh];
+            sg_apply_bindings(&(sg_bindings){ .vertex_buffers[0] = m->vertices, .index_buffer = m->indices });
+            mesh_params_t p;
+            memcpy(p.mvp, d->mvp, sizeof(p.mvp));
+            memcpy(p.model, d->model, sizeof(p.model));
+            memcpy(p.color, d->color, sizeof(p.color));
+            memcpy(p.light, d->light, sizeof(p.light));
+            sg_apply_uniforms(UB_mesh_params, &SG_RANGE(p));
+            sg_draw(0, m->index_count, 1);
+        }
+    }
+
+    if (quad_count > 0) {
+        uint32_t t = f->texture < (uint32_t)nx.texture_count ? f->texture : 0;
+        sg_apply_pipeline(nx.ui_pipeline);
+        sg_apply_bindings(&(sg_bindings){
+            .vertex_buffers[0] = nx.quads,
+            .views[VIEW_atlas] = nx.textures[t].view,
+            .samplers[SMP_smp] = nx.sampler,
+        });
+        ui_params_t u = {
+            .screen = { (float)nx.width, (float)nx.height },
+            .atlas_size = { f->atlas_w > 0 ? f->atlas_w : 1.0f, f->atlas_h > 0 ? f->atlas_h : 1.0f },
+        };
+        sg_apply_uniforms(UB_ui_params, &SG_RANGE(u));
+        sg_draw(0, 4, quad_count);
+    }
+
+    sg_end_pass();
+    sg_commit();
+    if (nx.capture_path[0]) {
+        if (nx_capture_impl(nx.capture_path) != 0) SDL_Log("nx: capture to %s failed", nx.capture_path);
+        nx.capture_path[0] = 0;
+    }
+    nx_present();
+}
+
+int32_t nx_capture(const char* path) {
+    if (!nx.ready || !path || SDL_strlen(path) >= sizeof(nx.capture_path)) return 1;
+    SDL_strlcpy(nx.capture_path, path, sizeof(nx.capture_path));
+    return 0;
+}

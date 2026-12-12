@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.Native</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Native</AssemblyName>
+  </PropertyGroup>
+</Project>

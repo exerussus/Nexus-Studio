@@ -16,8 +16,7 @@
       "for": [
         "windows",
         "android",
-        "web",
-        "engine"
+        "web"
       ],
       "sizeMb": 250
     },
@@ -86,18 +85,111 @@
     },
     {
       "id": "cmake",
-      "title": "CMake 3.31 + Ninja (native core)",
-      "kind": "sdkmanager",
-      "package": "cmake;3.31.6",
-      "path": "cmake/3.31.6",
+      "title": "CMake 4.5",
+      "kind": "url",
       "for": [
-        "engine"
+        "windows",
+        "android",
+        "web"
       ],
-      "needs": [
-        "android-sdk"
+      "dir": "cmake/4.5.1",
+      "exe": "bin/cmake",
+      "sizeMb": 50,
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip",
+          "sha256": "bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c"
+        },
+        "linux-x64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz",
+          "sha256": "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d"
+        },
+        "osx-arm64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+          "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
+          "exe": "CMake.app/Contents/bin/cmake"
+        },
+        "osx-x64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+          "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
+          "exe": "CMake.app/Contents/bin/cmake"
+        }
+      }
+    },
+    {
+      "id": "ninja",
+      "title": "Ninja 1.13",
+      "kind": "url",
+      "for": [
+        "android",
+        "web"
       ],
-      "license": "android",
-      "sizeMb": 50
+      "dir": "ninja/1.13.2",
+      "exe": "ninja",
+      "sizeMb": 1,
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+          "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65"
+        },
+        "linux-x64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+          "sha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6"
+        },
+        "osx-arm64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+          "sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b"
+        },
+        "osx-x64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+          "sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b"
+        }
+      }
+    },
+    {
+      "id": "sokol-shdc",
+      "title": "sokol-shdc (shader compiler)",
+      "kind": "url",
+      "for": [
+        "windows",
+        "android",
+        "web"
+      ],
+      "dir": "sokol-shdc/4f5b279",
+      "exe": "sokol-shdc",
+      "sizeMb": 12,
+      "assets": {
+        "windows-x64": {
+          "url": "https://raw.githubusercontent.com/floooh/sokol-tools-bin/4f5b2796806875dcf0a5a5dfa9f9dab462726a5e/bin/win32/sokol-shdc.exe",
+          "sha256": "10bd643a869cbacff606c28aa44f79a55ad545981c907889b6fb28bc8977b380"
+        },
+        "linux-x64": {
+          "url": "https://raw.githubusercontent.com/floooh/sokol-tools-bin/4f5b2796806875dcf0a5a5dfa9f9dab462726a5e/bin/linux/sokol-shdc",
+          "sha256": "2554534631a7c7c6c2261dc6d20a603cdabf0cc1390e293f5ca06d345bb48c13"
+        },
+        "osx-arm64": {
+          "url": "https://raw.githubusercontent.com/floooh/sokol-tools-bin/4f5b2796806875dcf0a5a5dfa9f9dab462726a5e/bin/osx_arm64/sokol-shdc",
+          "sha256": "54b98765886f4abd3bb86ffcf8c75c5073073a7fb009e7f693fb2f4d9ce3baa6"
+        }
+      }
+    },
+    {
+      "id": "msdf-atlas-gen",
+      "title": "msdf-atlas-gen (font atlases)",
+      "kind": "url",
+      "optional": true,
+      "for": [
+        "windows"
+      ],
+      "dir": "msdf-atlas-gen/1.4",
+      "exe": "msdf-atlas-gen",
+      "sizeMb": 1,
+      "assets": {
+        "windows-x64": {
+          "url": "https://github.com/Chlumsky/msdf-atlas-gen/releases/download/v1.4/msdf-atlas-gen-1.4-win64.zip",
+          "sha256": "55ab2bef57b9c7bf305b610989fa8eeda812d85bc93e632b8c39ce05b6e64e9d"
+        }
+      }
     }
   ]
 }

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>nexus-apk</AssemblyName>
+    <RootNamespace>NexusStudio.ApkBuild</RootNamespace>
+  </PropertyGroup>
+</Project>

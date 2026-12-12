@@ -45,7 +45,7 @@ internal static class Out
     {
         Line("Nexus Studio setup - installs everything the engine needs to build.");
         Line();
-        Line("Usage: setup [command] [--platform windows,android,web,engine|all] [options]");
+        Line("Usage: setup [command] [--platform windows,android,web|all] [options]");
         Line();
         Line("Commands:");
         Line("  install    (default) check, show the plan, download and install what is missing");

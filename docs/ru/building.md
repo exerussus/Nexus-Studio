@@ -1,0 +1,40 @@
+# Сборка
+
+Сначала запустите [setup](setup.md): он ставит всё перечисленное ниже в папку пользователя.
+
+## Состав
+
+| Часть | Путь | Чем собирается |
+| --- | --- | --- |
+| Нативное ядро `nx_core` (SDL3 + sokol_gfx) | `native/` | пресеты CMake |
+| C#-привязки | `src/AppCore.Native/` | .NET 11 |
+| Прототип | `samples/Prototype/` | .NET 11, NativeAOT |
+| Упаковщик APK | `tools/ApkBuild/` | .NET 11 |
+
+SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
+
+## Windows
+
+```
+cd native
+cmake --workflow --preset win-x64
+cd ..
+dotnet publish samples/Prototype/Prototype.csproj -c Release -r win-x64 -o artifacts/prototype/win-x64
+```
+
+Результат — один исполняемый файл (D3D11, ядро и SDL слинкованы внутрь) и атлас шрифта в `assets/`.
+
+## Android
+
+```
+cd native
+cmake --workflow --preset android-arm64
+cd ..
+dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm64
+```
+
+Публикация собирает `libmain.so` (NativeAOT; обычно он не компилирует под другую ОС, а NDK даёт для этого линкер и системные библиотеки) и затем упаковывает `artifacts/prototype/nexus-prototype.apk` через `tools/ApkBuild`: Java-активность SDL, `libSDL3.so`, `libmain.so` и ресурсы, подписанные локальным отладочным ключом (`%LOCALAPPDATA%\NexusStudio\debug.keystore`, создаётся при первой сборке). Gradle не участвует.
+
+## Замеры
+
+С `NX_FRAMES=<n>` прототип печатает цифры и выходит; `NX_VSYNC=0` выключает vsync, `NX_CAPTURE=<file.bmp>` сохраняет последний кадр (Windows). В отчёте: время инициализации, время до первого кадра, среднее и p99 время кадра, байты, выделенные после прогрева (ожидается 0).

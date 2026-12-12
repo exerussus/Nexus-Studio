@@ -39,7 +39,7 @@ internal sealed class Options
                 case "--platform":
                     if (i + 1 >= args.Length)
                     {
-                        throw new SetupException(ExitCodes.BadArgs, "--platform needs a value: windows, android, web, engine or all.");
+                        throw new SetupException(ExitCodes.BadArgs, "--platform needs a value: windows, android, web or all.");
                     }
 
                     foreach (string p in args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
