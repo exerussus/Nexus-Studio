@@ -39,6 +39,12 @@ enum {
     NX_EV_FOCUS_GAINED = 14,
     NX_EV_FOCUS_LOST = 15,
     NX_EV_MOUSE_WHEEL = 16,  /* x, y: pointer; edit_start/edit_length unused; wheel in wheel_x/wheel_y */
+    NX_EV_MOUSE_LEAVE = 17,  /* the pointer left the window */
+};
+
+/* nx_event.mods of MOUSE_MOVE / MOUSE_DOWN / MOUSE_UP */
+enum {
+    NX_POINTER_TOUCH = 1,    /* the event comes from a finger (touch screens), not a mouse */
 };
 
 /* nx_desc.flags */
@@ -80,6 +86,8 @@ typedef struct nx_info {
     float ui_scale;         /* display content scale */
     int32_t backend;        /* NX_BACKEND_* */
     int32_t pad;
+    /* insets of the framebuffer covered by a notch, rounded corners or system bars, in pixels */
+    float safe_left, safe_top, safe_right, safe_bottom;
 } nx_info;
 
 /*
@@ -162,6 +170,9 @@ NX_API void nx_free(void* ptr);
 
 /* Soft keyboard / IME: enable with the text field rectangle in framebuffer pixels. */
 NX_API void nx_text_input(int32_t enable, float x, float y, float w, float h);
+/* Clipboard text as UTF-8: copies up to cap-1 bytes and a zero, returns the full length (0 = empty). */
+NX_API int32_t nx_clipboard_get(char* buffer, int32_t cap);
+NX_API void nx_clipboard_set(const char* utf8);
 NX_API void nx_log(const char* message);
 /* Saves the next drawn frame as BMP (for automated checks). 0 if the request was taken. */
 NX_API int32_t nx_capture(const char* path);

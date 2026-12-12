@@ -122,6 +122,7 @@ public sealed partial class UiTree
         ResetStyle(i);
         InitStyleIdentity(i);
         InitContent(i);
+        InitInput(i);
         AliveCount++;
         return i;
     }
@@ -181,6 +182,7 @@ public sealed partial class UiTree
 
         Alive[i] = false;
         FreeStyleIdentity(i);
+        FreeInput(i);
         Text[i] = null;
         Parent[i] = FirstChild[i] = LastChild[i] = NextSibling[i] = PrevSibling[i] = -1;
         if (freeCount == free.Length)
@@ -243,6 +245,7 @@ public sealed partial class UiTree
         MarkDirty(parent);
         // New ancestors: new inherited values, sheets and selector context.
         MarkStyleDirty(child, true);
+        InheritDisabled(child);
     }
 
     /// <summary>Takes the element out of its parent (it stays alive).</summary>
@@ -383,6 +386,7 @@ public sealed partial class UiTree
         Array.Resize(ref Node, capacity);
         ResizeStyle(capacity);
         ResizeContent(capacity);
+        ResizeInput(capacity);
         Capacity = capacity;
     }
 }

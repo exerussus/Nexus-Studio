@@ -272,6 +272,20 @@
       },
       "timeout": 120
     },
+    "gallery.input": {
+      "summary": "Like gallery.measure, with scripted input: the page scrolled (NX_SCROLL), text typed into a field (NX_TYPE), the pointer over a row",
+      "program": "artifacts/uigallery/win-x64/uigallery.exe",
+      "args": [],
+      "env": {
+        "NX_FRAMES": "60",
+        "NX_VSYNC": "0",
+        "NX_SCROLL": "120",
+        "NX_TYPE": "Ada Lovelace",
+        "NX_HOVER": "1010,190",
+        "NX_CAPTURE": "artifacts/uigallery/capture-input.bmp"
+      },
+      "timeout": 120
+    },
     "gallery.android": {
       "summary": "Publish the UI gallery for Android arm64 (NativeAOT) and pack artifacts/uigallery/nexus-uigallery.apk",
       "program": "dotnet",

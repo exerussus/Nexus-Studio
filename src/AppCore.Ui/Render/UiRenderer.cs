@@ -50,6 +50,19 @@ public readonly struct UiAffine
     public float Y(float x, float y) => C * x + D * y + Ty;
 
     public bool IsAxisAligned => B == 0 && C == 0;
+
+    /// <summary>The inverse transform (identity when this one is singular).</summary>
+    public UiAffine Inverse()
+    {
+        float det = A * D - B * C;
+        if (MathF.Abs(det) < 1e-12f)
+        {
+            return new UiAffine(1, 0, 0, 1, 0, 0);
+        }
+
+        float ia = D / det, ib = -B / det, ic = -C / det, id = A / det;
+        return new UiAffine(ia, ib, ic, id, -(ia * Tx + ib * Ty), -(ic * Tx + id * Ty));
+    }
 }
 
 /// <summary>
@@ -122,7 +135,7 @@ public sealed class UiRenderer
         float ox = p >= 0 ? t.RectX[e] - t.RectX[p] : t.RectX[e];
         float oy = p >= 0 ? t.RectY[e] - t.RectY[p] : t.RectY[e];
         float w = t.RectW[e], h = t.RectH[e];
-        UiAffine m = parentM.Translated(ox, oy);
+        UiAffine m = parentM.Translated(ox + t.OffsetX[e], oy + t.OffsetY[e]);
         if (HasTransform(t, e))
         {
             m = m.Then(Local(t, e, w, h));
@@ -133,7 +146,7 @@ public sealed class UiRenderer
             Drawn++;
             DrawBox(t, e, m, w, h, opacity, list);
             DrawImage(t, e, m, w, h, opacity, list);
-            if (!string.IsNullOrEmpty(t.Text[e]) && t.Fonts != null)
+            if (t.Fonts != null && (t.HasText(e) || t.Caret.Element == e))
             {
                 DrawText(t, e, m, w, h, opacity, list);
             }
@@ -143,6 +156,7 @@ public sealed class UiRenderer
         {
             return;
         }
+
 
         if (t.Overflow[e] == Overflow.Hidden)
         {
@@ -164,6 +178,11 @@ public sealed class UiRenderer
         for (int c = t.FirstChild[e]; c >= 0; c = t.NextSibling[c])
         {
             Visit(t, c, m, opacity, clip, list);
+        }
+
+        if (t.Control[e] == UiControl.ScrollView && t.Visibility[e] == Visibility.Visible)
+        {
+            DrawScrollBars(t, e, opacity, list, clip);
         }
 
         if (t.Overflow[e] == Overflow.Hidden)
@@ -190,7 +209,7 @@ public sealed class UiRenderer
         {
             int a = chain[k];
             int p = t.Parent[a];
-            m = m.Translated(p >= 0 ? t.RectX[a] - t.RectX[p] : t.RectX[a], p >= 0 ? t.RectY[a] - t.RectY[p] : t.RectY[a]);
+            m = m.Translated((p >= 0 ? t.RectX[a] - t.RectX[p] : t.RectX[a]) + t.OffsetX[a], (p >= 0 ? t.RectY[a] - t.RectY[p] : t.RectY[a]) + t.OffsetY[a]);
             if (HasTransform(t, a))
             {
                 m = m.Then(Local(t, a, t.RectW[a], t.RectH[a]));
@@ -207,11 +226,11 @@ public sealed class UiRenderer
         return clip;
     }
 
-    private static bool HasTransform(UiTree t, int e) =>
+    internal static bool HasTransform(UiTree t, int e) =>
         t.Rotate[e] != 0 || t.ScaleX[e] != 1 || t.ScaleY[e] != 1 || t.TranslateX[e].Value != 0 || t.TranslateY[e].Value != 0;
 
     /// <summary>translate, rotate and scale about transform-origin (UI Toolkit order: scale, then rotate, then translate).</summary>
-    private static UiAffine Local(UiTree t, int e, float w, float h)
+    internal static UiAffine Local(UiTree t, int e, float w, float h)
     {
         float ox = Resolve(t.OriginX[e], w), oy = Resolve(t.OriginY[e], h);
         float tx = Resolve(t.TranslateX[e], w), ty = Resolve(t.TranslateY[e], h);
@@ -492,7 +511,7 @@ public sealed class UiRenderer
     {
         UiFont font = t.Fonts!.Get(t.FontDefinition[e], t.Font[e]);
         UiTextStyle st = UiTextStyle.Of(t, e, font);
-        string s = t.Text[e]!;
+        ReadOnlySpan<char> s = t.TextOf(e);
         int b = e * 4;
         int p = t.Parent[e];
         float pw = p >= 0 ? t.RectW[p] : w;
@@ -554,6 +573,26 @@ public sealed class UiRenderer
         bool hasShadow = shadow.X != 0 || shadow.Y != 0 || shadow.Blur != 0;
         uint shadowColor = hasShadow ? Pack(shadow.CurrentColor ? t.Color[e] : shadow.Color, opacity) : 0;
 
+        bool caretHere = t.Caret.Element == e;
+        if (caretHere && t.Caret.Index != t.Caret.Anchor)
+        {
+            int a = Math.Min(t.Caret.Index, t.Caret.Anchor), z = Math.Max(t.Caret.Index, t.Caret.Anchor);
+            uint sel = Pack(t.Caret.SelectionColor, opacity);
+            for (int k = 0; k < lines; k++)
+            {
+                UiTextLine line = text.Lines[k];
+                int from = Math.Max(a, line.Start), to = Math.Min(z, line.End);
+                if (from >= to)
+                {
+                    continue;
+                }
+
+                float lx = UiTextGeometry.LineX(t, e, cx, cw, line.Width);
+                float x0 = lx + UiTextGeometry.RunX(s, line.Start, from, st), x1 = lx + UiTextGeometry.RunX(s, line.Start, to, st);
+                FillRect(list, m, x0, y0 + k * lh, x1 - x0, lh, sel);
+            }
+        }
+
         for (int pass = hasShadow ? 0 : 1; pass < 2; pass++)
         {
             bool isShadow = pass == 0;
@@ -566,7 +605,7 @@ public sealed class UiRenderer
                 if (addEllipsis)
                 {
                     end = UiText.FitWithEllipsis(s, line.Start, line.End, st, fitWidth);
-                    lw = UiText.Width(s.AsSpan(line.Start, end - line.Start), st) + UiText.EllipsisWidth(st);
+                    lw = UiText.Width(s.Slice(line.Start, end - line.Start), st) + UiText.EllipsisWidth(st);
                 }
 
                 float x = col == 0 ? cx : col == 1 ? cx + (cw - lw) * 0.5f : cx + cw - lw;
@@ -615,6 +654,79 @@ public sealed class UiRenderer
                     }
                 }
             }
+        }
+
+        if (caretHere)
+        {
+            DrawCaret(t, e, m, opacity, list);
+        }
+    }
+
+    // ------------------------------------------------------------------ caret, selection, scroll bars
+
+    private static unsafe void FillRect(UiDrawList list, in UiAffine m, float x, float y, float w, float h, uint color, float radius = 0)
+    {
+        if (w <= 0 || h <= 0 || (color >> 24) == 0)
+        {
+            return;
+        }
+
+        ref UiQuad q = ref list.Add(0, true);
+        q.W = w;
+        q.H = h;
+        q.Kind = UiQuadKind.Box;
+        SetTransform(ref q, m.Translated(x, y));
+        for (int k = 0; k < 4; k++)
+        {
+            q.Radius[k] = radius;
+        }
+
+        q.Fill = color;
+    }
+
+    private void DrawCaret(UiTree t, int e, in UiAffine m, float opacity, UiDrawList list)
+    {
+        if (!t.Caret.Visible || t.Caret.Index != t.Caret.Anchor)
+        {
+            return;
+        }
+
+        UiTextGeometry.CaretRect(t, e, t.Caret.Index, out float x, out float y, out float h);
+        FillRect(list, m, x, y, 1, h, Pack(t.Caret.Color, opacity));
+    }
+
+    /// <summary>Thin scroll indicators along the viewport while the content overflows (scroller visibility auto or always).</summary>
+    private void DrawScrollBars(UiTree t, int e, float opacity, UiDrawList list, Clip outer)
+    {
+        ref UiScrollState s = ref t.ScrollViews[t.ControlSlot[e]];
+        int v = s.Viewport;
+        float vw = t.RectW[v], vh = t.RectH[v];
+        bool showY = s.Vertical == UiScrollerVisibility.AlwaysVisible || (s.Vertical == UiScrollerVisibility.Auto && s.MaxY > 0.5f);
+        bool showX = s.Horizontal == UiScrollerVisibility.AlwaysVisible || (s.Horizontal == UiScrollerVisibility.Auto && s.MaxX > 0.5f);
+        if (!showX && !showY)
+        {
+            return;
+        }
+
+        list.SetClip(outer.X, outer.Y, outer.W, outer.H);
+        UiAffine m = UiHit.ToRoot(t, v);
+        m = UiAffine.Scale(Scale).Then(m);
+        uint color = Pack(new Color4(0.6f, 0.62f, 0.66f, 0.55f), opacity);
+        const float thick = 4, pad = 2;
+        if (showY)
+        {
+            float total = vh + s.MaxY;
+            float len = Math.Max(16, vh * vh / total);
+            float pos = s.MaxY > 0 ? Math.Clamp(s.Y / s.MaxY, 0, 1) * (vh - len - 2 * pad) : 0;
+            FillRect(list, m, vw - thick - pad, pad + pos, thick, len, color, thick / 2);
+        }
+
+        if (showX)
+        {
+            float total = vw + s.MaxX;
+            float len = Math.Max(16, vw * vw / total);
+            float pos = s.MaxX > 0 ? Math.Clamp(s.X / s.MaxX, 0, 1) * (vw - len - 2 * pad) : 0;
+            FillRect(list, m, pad + pos, vh - thick - pad, len, thick, color, thick / 2);
         }
     }
 

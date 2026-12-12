@@ -84,3 +84,22 @@
 .btn--ghost { background-color: rgba(0, 0, 0, 0); border-width: 0; color: var(--blue); }
 .btn--ghost:hover { background-color: rgba(96, 165, 250, 0.15); }
 .btn--on { border-color: var(--accent); color: var(--accent); }
+
+.field { margin: 0 0 8px 0; }
+.field .unity-base-field__label { min-width: 96px; color: var(--dim); font-size: 13px; }
+.field .unity-base-text-field__input { height: 32px; border-radius: 6px; background-color: rgb(24, 29, 36); border-color: var(--line); padding: 0 8px; }
+.field .unity-base-text-field__input:focus { border-color: var(--accent); }
+.field .unity-toggle__checkmark { width: 22px; height: 22px; border-radius: 6px; background-color: rgb(24, 29, 36); border-color: var(--line); }
+.field:checked .unity-toggle__checkmark { background-color: var(--accent); border-color: var(--accent); border-width: 6px; }
+.field .unity-base-slider__input { height: 28px; }
+.field .unity-base-slider__tracker { top: 12px; background-color: rgb(24, 29, 36); }
+.field .unity-base-slider__dragger { top: 5px; width: 18px; height: 18px; border-radius: 9px; background-color: var(--accent); }
+.field:active .unity-base-slider__dragger { background-color: rgb(245, 214, 140); }
+
+.list { height: 260px; border-radius: 8px; border-width: 1px; border-color: var(--line); background-color: rgb(24, 29, 36); }
+.row {
+    height: 44px; margin: 0; padding: 0 14px; border-width: 0 0 1px 0; border-radius: 0; border-color: rgb(40, 47, 58);
+    background-color: rgba(0, 0, 0, 0); color: var(--text); -unity-text-align: middle-left;
+}
+.row:hover { background-color: rgb(36, 43, 53); }
+.row:active { background-color: rgb(46, 55, 68); }

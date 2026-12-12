@@ -450,6 +450,16 @@ void nx_get_info(nx_info* info) {
         case SG_BACKEND_GLCORE: info->backend = NX_BACKEND_GLCORE; break;
         default: info->backend = NX_BACKEND_UNKNOWN; break;
     }
+    SDL_Rect safe;
+    if (SDL_GetWindowSafeArea(nx.window, &safe)) {
+        float d = info->pixel_density > 0 ? info->pixel_density : 1;
+        info->safe_left = safe.x * d;
+        info->safe_top = safe.y * d;
+        info->safe_right = (float)nx.width - (safe.x + safe.w) * d;
+        info->safe_bottom = (float)nx.height - (safe.y + safe.h) * d;
+        if (info->safe_right < 0) info->safe_right = 0;
+        if (info->safe_bottom < 0) info->safe_bottom = 0;
+    }
 }
 
 /* ------------------------------------------------------------------ events */
@@ -472,6 +482,7 @@ static bool nx_translate(const SDL_Event* ev, nx_event* o, float density) {
         case SDL_EVENT_QUIT:
             o->type = NX_EV_QUIT;
             return true;
+        case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
             nx_update_size();
             nx_device_resize();
@@ -490,8 +501,12 @@ static bool nx_translate(const SDL_Event* ev, nx_event* o, float density) {
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             o->type = NX_EV_FOCUS_LOST;
             return true;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            o->type = NX_EV_MOUSE_LEAVE;
+            return true;
         case SDL_EVENT_MOUSE_MOTION:
             o->type = NX_EV_MOUSE_MOVE;
+            o->mods = e.motion.which == SDL_TOUCH_MOUSEID ? NX_POINTER_TOUCH : 0;
             o->x = e.motion.x * density;
             o->y = e.motion.y * density;
             return true;
@@ -499,6 +514,7 @@ static bool nx_translate(const SDL_Event* ev, nx_event* o, float density) {
         case SDL_EVENT_MOUSE_BUTTON_UP:
             o->type = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? NX_EV_MOUSE_DOWN : NX_EV_MOUSE_UP;
             o->button = e.button.button;
+            o->mods = e.button.which == SDL_TOUCH_MOUSEID ? NX_POINTER_TOUCH : 0;
             o->x = e.button.x * density;
             o->y = e.button.y * density;
             return true;
@@ -541,10 +557,34 @@ static bool nx_translate(const SDL_Event* ev, nx_event* o, float density) {
     }
 }
 
+/* Adds the events for one SDL event; committed text longer than an event holds is split at UTF-8 boundaries. */
+static int32_t nx_emit(const SDL_Event* e, nx_event* events, int32_t count, int32_t max, float density) {
+    if (e->type == SDL_EVENT_TEXT_INPUT && e->text.text && SDL_strlen(e->text.text) > 31) {
+        const char* p = e->text.text;
+        size_t left = SDL_strlen(p);
+        while (left > 0 && count < max) {
+            size_t n = left > 31 ? 31 : left;
+            while (n < left && n > 0 && ((unsigned char)p[n] & 0xC0) == 0x80) n--;
+            nx_event* o = &events[count++];
+            memset(o, 0, sizeof(*o));
+            o->type = NX_EV_TEXT_INPUT;
+            memcpy(o->text, p, n);
+            o->text[n] = 0;
+            p += n;
+            left -= n;
+        }
+        return count;
+    }
+    if (count < max && nx_translate(e, &events[count], density)) count++;
+    return count;
+}
+
 static int32_t nx_drain(nx_event* events, int32_t count, int32_t max, float density) {
     SDL_Event e;
-    while (count < max && SDL_PollEvent(&e)) {
-        if (nx_translate(&e, &events[count], density)) count++;
+    /* leave room for a split text event */
+    int32_t limit = max > 16 ? max - 8 : max;
+    while (count < limit && SDL_PollEvent(&e)) {
+        count = nx_emit(&e, events, count, max, density);
     }
     return count;
 }
@@ -560,7 +600,7 @@ int32_t nx_wait(nx_event* events, int32_t max, int32_t timeout_ms) {
     int32_t count = 0;
     if (timeout_ms != 0) {
         SDL_Event e;
-        if (SDL_WaitEventTimeout(&e, timeout_ms < 0 ? -1 : timeout_ms) && nx_translate(&e, &events[0], density)) count = 1;
+        if (SDL_WaitEventTimeout(&e, timeout_ms < 0 ? -1 : timeout_ms)) count = nx_emit(&e, events, 0, max, density);
     }
     return nx_drain(events, count, max, density);
 }
@@ -579,6 +619,26 @@ void nx_set_vsync(int32_t vsync) {
 #if !defined(SOKOL_D3D11)
     SDL_GL_SetSwapInterval(nx.vsync ? 1 : 0);
 #endif
+}
+
+int32_t nx_clipboard_get(char* buffer, int32_t cap) {
+    if (!nx.ready) return 0;
+    char* text = SDL_GetClipboardText();
+    if (!text) return 0;
+    int32_t n = (int32_t)SDL_strlen(text);
+    if (buffer && cap > 0) {
+        int32_t copy = n < cap - 1 ? n : cap - 1;
+        while (copy > 0 && copy < n && ((unsigned char)text[copy] & 0xC0) == 0x80) copy--;
+        memcpy(buffer, text, (size_t)copy);
+        buffer[copy] = 0;
+    }
+    SDL_free(text);
+    return n;
+}
+
+void nx_clipboard_set(const char* utf8) {
+    if (!nx.ready) return;
+    SDL_SetClipboardText(utf8 ? utf8 : "");
 }
 
 void nx_text_input(int32_t enable, float x, float y, float w, float h) {

@@ -72,8 +72,7 @@ public sealed class UiAssets
     public UiAssets(IUiAssetSource? source = null)
     {
         this.source = source;
-        DefaultTheme = UssParser.Parse(string.Empty, UiPaths.DefaultTheme);
-        DefaultTheme.Tier = SheetTier.Builtin;
+        DefaultTheme = UiTheme.Default;
     }
 
     public UiStyleSheet? LoadSheet(string path)

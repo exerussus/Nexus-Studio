@@ -3,6 +3,19 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.9.0] — 2026-12-12
+
+### Added
+- UI core, step 5: input and controls (`src/AppCore.Ui/Input`, `src/AppCore.Ui/Controls`). `UiInput` picks what is under the pointer as it is drawn (offsets, transforms, `overflow: hidden`, `picking-mode`), keeps `:hover` on the element and its ancestors, `:active`, `:focus`, `:checked` and `:disabled` (`UiTree.SetEnabled`), and allocates nothing on pointer moves, drags, scrolling and typing.
+- Typed UI events through `Events<T>`: `UiClick`, `UiValueChanged`, `UiTextChanged`, `UiSubmit`, `UiFocusChanged`, `UiPointer`; synchronous text filters as function pointers (`UiControls.SetTextFieldFilter`).
+- Controls with UI Toolkit's structure and class names: `Button`, `Toggle`, `Slider`, `SliderInt`, `TextField` (caret, selection, clipboard, password, max length, placeholder, IME composition), `IntegerField`, `LongField`, `FloatField`, `DoubleField`, `ScrollView` (touch drag with a threshold that cancels the press, inertia, elastic or clamped ends, wheel, nested lists, scroll indicators). Enter submits and closes the keyboard; moving between fields keeps it up.
+- `UiTheme.Default`, the built-in look of controls (`unity-theme://default`).
+- Safe area: the native core reports the insets of notches and system bars; `SafeLayer` and `FullLayer` elements.
+- Code-owned offsets of elements (`UiTree.OffsetX/OffsetY`), drawn and hit-tested without layout; editable text in char buffers (`UiTree.SetTextChars`).
+- Native core: touch flag on pointer events, pointer leave, safe area in `nx_info`, `nx_clipboard_get`/`nx_clipboard_set`, long committed text split across events.
+- UI gallery: a controls card and a scrolling list, the whole page scrolls; task `gallery.input` (scripted scroll, typing and hover).
+- Documentation: `docs/en/ui-input.md`.
+
 ## [0.8.0] — 2026-12-12
 
 ### Added

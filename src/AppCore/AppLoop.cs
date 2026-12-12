@@ -245,6 +245,11 @@ public static unsafe class AppLoop
                 st.EmptyWakes++;
             }
             iteration++;
+            double eventsTime = Nx.Time();
+            for (int i = 0; i < surfaceCount; i++)
+            {
+                surfaces[i].Input.Time = eventsTime;
+            }
 
             for (int i = 0; i < n; i++)
             {
@@ -272,10 +277,23 @@ public static unsafe class AppLoop
                         break;
                 }
 
+                for (int k = 0; k < surfaceCount; k++)
+                {
+                    if (surfaces[k].InputEnabled)
+                    {
+                        surfaces[k].Route(ref e);
+                    }
+                }
+
                 app.OnEvent(ref e);
             }
 
             now = Nx.Time();
+            for (int i = 0; i < surfaceCount; i++)
+            {
+                surfaces[i].UpdateInput(now);
+            }
+
             var time = new AppTime(now, now - lastUpdate, iteration, st.Frames);
             lastUpdate = now;
             app.OnUpdate(time);
@@ -384,12 +402,18 @@ public static unsafe class AppLoop
     }
 }
 
-/// <summary>A UI tree drawn into the window: keeps its root sized to the viewport and times its stages.</summary>
+/// <summary>
+/// A UI tree drawn into the window: keeps its root sized to the viewport (safe area included), routes native
+/// input to its <see cref="UiInput"/> and times its stages.
+/// </summary>
 public sealed class UiSurface
 {
     public UiTree Tree { get; }
     public int Root { get; }
     public UiRenderer Renderer { get; } = new();
+    public UiInput Input { get; }
+    /// <summary>The loop passes pointer, key and text events to <see cref="Input"/>.</summary>
+    public bool InputEnabled { get; set; } = true;
     /// <summary>Framebuffer pixels per layout unit; follows the display unless set.</summary>
     public float Scale { get; private set; } = 1;
     public float? ScaleOverride { get; set; }
@@ -401,6 +425,7 @@ public sealed class UiSurface
     {
         Tree = tree;
         Root = root;
+        Input = new UiInput(tree, root) { Platform = new NxUiPlatform(this) };
     }
 
     public bool Changed => Tree.Changed;
@@ -415,6 +440,74 @@ public sealed class UiSurface
         {
             Tree.SetSize(Root, Length.Px(lw), Length.Px(lh));
         }
+
+        ref NxInfo info = ref AppLoop.Info;
+        Tree.SetSafeArea(info.SafeLeft / Scale, info.SafeTop / Scale, info.SafeRight / Scale, info.SafeBottom / Scale);
+    }
+
+    /// <summary>Passes a native event to the UI input (framebuffer pixels to layout units).</summary>
+    public unsafe void Route(ref NxEvent e)
+    {
+        float x = e.X / Scale, y = e.Y / Scale;
+        bool touch = (e.Mods & NxPointer.Touch) != 0;
+        switch (e.Type)
+        {
+            case NxEventType.MouseMove:
+                Input.PointerMove(x, y);
+                break;
+            case NxEventType.MouseDown:
+                Input.PointerDown(x, y, e.Button, touch);
+                break;
+            case NxEventType.MouseUp:
+                Input.PointerUp(x, y, e.Button, touch);
+                break;
+            case NxEventType.MouseWheel:
+                Input.Wheel(x, y, e.WheelX, e.WheelY);
+                break;
+            case NxEventType.MouseLeave:
+            case NxEventType.FocusLost:
+                Input.PointerLeave();
+                break;
+            case NxEventType.KeyDown:
+                Input.KeyDown(e.Key, e.Mods);
+                break;
+            case NxEventType.KeyUp:
+                Input.KeyUp(e.Key, e.Mods);
+                break;
+            case NxEventType.TextInput:
+            case NxEventType.TextEditing:
+                fixed (byte* p = e.Text)
+                {
+                    var text = new ReadOnlySpan<byte>(p, 32);
+                    int len = text.IndexOf((byte)0);
+                    text = text.Slice(0, len < 0 ? 32 : len);
+                    if (e.Type == NxEventType.TextInput)
+                    {
+                        Input.TextInput(text);
+                    }
+                    else
+                    {
+                        Input.Composition(text, e.EditStart);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    internal void UpdateInput(double now)
+    {
+        Input.Time = now;
+        Input.Update();
+        if (Input.Animating)
+        {
+            AppFrame.Animate(0.05);
+        }
+
+        if (!double.IsPositiveInfinity(Input.NextWake))
+        {
+            AppFrame.WakeAt(Input.NextWake);
+        }
     }
 
     internal void UpdateStyles() => UiStyle.Update(Tree, Root);
@@ -425,10 +518,76 @@ public sealed class UiSurface
     {
         long t0 = Stopwatch.GetTimestamp();
         UiLayout.Run(Tree, Root, width / Scale, height / Scale, Scale);
+        UiControls.AfterLayout(Tree);
         long t1 = Stopwatch.GetTimestamp();
         Renderer.Scale = Scale;
         Renderer.Build(Tree, Root, list, false);
         LayoutUs += (float)Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
         BuildUs += (float)Stopwatch.GetElapsedTime(t1).TotalMicroseconds;
+    }
+}
+
+/// <summary>Text input and clipboard of the native core for a surface (layout units to pixels).</summary>
+internal sealed unsafe class NxUiPlatform : IUiPlatform
+{
+    private readonly UiSurface surface;
+    private bool active;
+    private float lastX = float.NaN, lastY, lastW, lastH;
+
+    public NxUiPlatform(UiSurface surface) => this.surface = surface;
+
+    public void SetTextInput(bool on, float x, float y, float width, float height)
+    {
+        float s = surface.Scale;
+        if (!on)
+        {
+            if (active)
+            {
+                Nx.TextInput(0, 0, 0, 0, 0);
+                active = false;
+                lastX = float.NaN;
+            }
+
+            return;
+        }
+
+        if (active && x == lastX && y == lastY && width == lastW && height == lastH)
+        {
+            return;
+        }
+
+        active = true;
+        lastX = x;
+        lastY = y;
+        lastW = width;
+        lastH = height;
+        Nx.TextInput(1, x * s, y * s, width * s, height * s);
+    }
+
+    public string? GetClipboard()
+    {
+        int n = Nx.ClipboardGet(null, 0);
+        if (n <= 0)
+        {
+            return null;
+        }
+
+        byte[] buf = new byte[n + 1];
+        fixed (byte* p = buf)
+        {
+            n = Math.Min(n, Nx.ClipboardGet(p, buf.Length));
+        }
+
+        return System.Text.Encoding.UTF8.GetString(buf, 0, n);
+    }
+
+    public void SetClipboard(ReadOnlySpan<char> text)
+    {
+        byte[] buf = new byte[System.Text.Encoding.UTF8.GetByteCount(text) + 1];
+        System.Text.Encoding.UTF8.GetBytes(text, buf);
+        fixed (byte* p = buf)
+        {
+            Nx.ClipboardSet(p);
+        }
     }
 }

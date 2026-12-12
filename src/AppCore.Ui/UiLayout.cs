@@ -144,7 +144,8 @@ public static class UiLayout
     private static float Padding(UiTree t, int i, int edge, float ownerWidth)
     {
         float v = t.Padding[i * 4 + edge].Resolve(ownerWidth);
-        return float.IsNaN(v) || v < 0 ? 0 : v;
+        v = float.IsNaN(v) || v < 0 ? 0 : v;
+        return t.UseSafeArea[i] ? v + t.SafeArea[edge] : v;
     }
 
     private static float Border(UiTree t, int i, int edge) => Math.Max(0, t.Border[i * 4 + edge]);

@@ -1,0 +1,118 @@
+namespace NexusStudio.AppCore.Ui;
+
+// Typed UI events, read in batches through Events<T> (NexusStudio.AppCore). Each carries the tree and the element
+// handle; a stale handle (the element was destroyed and its slot reused) is caught with UiTree.IsAlive.
+
+/// <summary>A press and release on a clickable element (Button or anything marked <see cref="UiInteract.Clickable"/>).</summary>
+public readonly struct UiClick
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+    /// <summary>Pointer position in layout units.</summary>
+    public readonly float X, Y;
+
+    public UiClick(UiTree t, int element, float x, float y)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(element);
+        X = x;
+        Y = y;
+    }
+
+    public bool Is(UiTree t, int element) => Tree == t.TreeId && Element.Index == element && t.IsAlive(Element);
+}
+
+/// <summary>A value changed by the user (Toggle: 0 or 1, Slider: its value).</summary>
+public readonly struct UiValueChanged
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+    public readonly float Value;
+
+    public UiValueChanged(UiTree t, int element, float value)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(element);
+        Value = value;
+    }
+
+    public bool Is(UiTree t, int element) => Tree == t.TreeId && Element.Index == element && t.IsAlive(Element);
+}
+
+/// <summary>The text of a text field changed; read it with <see cref="UiControls.GetTextFieldValue"/>.</summary>
+public readonly struct UiTextChanged
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+
+    public UiTextChanged(UiTree t, int element)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(element);
+    }
+
+    public bool Is(UiTree t, int element) => Tree == t.TreeId && Element.Index == element && t.IsAlive(Element);
+}
+
+/// <summary>Enter in a text field.</summary>
+public readonly struct UiSubmit
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+
+    public UiSubmit(UiTree t, int element)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(element);
+    }
+
+    public bool Is(UiTree t, int element) => Tree == t.TreeId && Element.Index == element && t.IsAlive(Element);
+}
+
+/// <summary>Keyboard focus moved: the control (field root) that got or lost it.</summary>
+public readonly struct UiFocusChanged
+{
+    public readonly int Tree;
+    public readonly ElementId Element;
+    public readonly bool Focused;
+
+    public UiFocusChanged(UiTree t, int element, bool focused)
+    {
+        Tree = t.TreeId;
+        Element = t.Id(element);
+        Focused = focused;
+    }
+}
+
+public enum UiPointerKind : byte
+{
+    Down = 0,
+    Up = 1,
+    Move = 2,
+    Wheel = 3,
+}
+
+/// <summary>Raw pointer events with the element under the pointer, for custom elements (written only when read).</summary>
+public readonly struct UiPointer
+{
+    public readonly int Tree;
+    public readonly ElementId Target;
+    public readonly UiPointerKind Kind;
+    public readonly bool Touch;
+    public readonly int Button;
+    /// <summary>Layout units; for Wheel, Dx/Dy are the wheel amounts.</summary>
+    public readonly float X, Y, Dx, Dy;
+
+    public UiPointer(UiTree t, int target, UiPointerKind kind, bool touch, int button, float x, float y, float dx, float dy)
+    {
+        Tree = t.TreeId;
+        Target = target >= 0 ? t.Id(target) : ElementId.None;
+        Kind = kind;
+        Touch = touch;
+        Button = button;
+        X = x;
+        Y = y;
+        Dx = dx;
+        Dy = dy;
+    }
+}

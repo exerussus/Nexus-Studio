@@ -3,4 +3,8 @@
     <RootNamespace>NexusStudio.AppCore.Ui</RootNamespace>
     <AssemblyName>NexusStudio.AppCore.Ui</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Events<T>: UI events go out as typed streams -->
+    <ProjectReference Include="../AppCore.Base/AppCore.Base.csproj" />
+  </ItemGroup>
 </Project>
