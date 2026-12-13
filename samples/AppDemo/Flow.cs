@@ -84,7 +84,12 @@ internal sealed class Flow
 
         if (measuring || now < resumeAt || next >= steps.Count)
         {
-            return measuring ? (views.IsChangingPage ? double.PositiveInfinity : resumeAt) : resumeAt;
+            if (measuring)
+            {
+                return views.IsChangingPage ? double.PositiveInfinity : resumeAt;
+            }
+
+            return next >= steps.Count ? double.PositiveInfinity : resumeAt; // done: nothing to wake for
         }
 
         string[] s = steps[next++];

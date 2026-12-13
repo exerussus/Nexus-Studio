@@ -3,6 +3,12 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.15.1] — 2026-12-13
+
+### Fixed
+- App demo: a finished flow kept asking to be woken at a moment already passed, so the app drew 60 frames a second after its last step; now it sleeps.
+- App demo: an APK built with `-p:NxApp=<folder>` left out the folder's `app.rsp` and `flow.txt`.
+
 ## [0.15.0] — 2026-12-13
 
 ### Added

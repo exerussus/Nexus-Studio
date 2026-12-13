@@ -82,8 +82,8 @@
     <ItemGroup>
       <NxAppAsset Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss;$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg" />
       <!-- a flow walks the screens and measures them on launch: flow.txt of the folder, or -p:NxFlow=file -->
-      <NxAppExtra Include="$(NxAppRoot)app.rsp" Condition="Exists('%(FullPath)')" Name="app.rsp" />
-      <NxAppExtra Include="$(NxAppRoot)flow.txt" Condition="'$(NxFlow)' == '' And Exists('%(FullPath)')" Name="flow.txt" />
+      <NxAppExtra Include="$(NxAppRoot)app.rsp" Condition="Exists('$(NxAppRoot)app.rsp')" Name="app.rsp" />
+      <NxAppExtra Include="$(NxAppRoot)flow.txt" Condition="'$(NxFlow)' == '' And Exists('$(NxAppRoot)flow.txt')" Name="flow.txt" />
       <NxAppExtra Include="$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(NxFlow)'))" Condition="'$(NxFlow)' != ''" Name="flow.txt" />
     </ItemGroup>
     <Error Condition="'$(NxApp)' != '' And !Exists('$(NxAppRoot)app.rsp')" Text="NxApp: no app.rsp in $(NxAppRoot)" />
