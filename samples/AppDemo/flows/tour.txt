@@ -1,0 +1,11 @@
+# A walk through the demo's screens, twice: the second round shows the cost once everything is built.
+wait 1
+shot artifacts/appdemo/shot-login.bmp
+page world screen
+shot artifacts/appdemo/shot-world.bmp
+popup settings
+shot artifacts/appdemo/shot-settings.bmp
+back
+page login screen
+repeat 2
+quit

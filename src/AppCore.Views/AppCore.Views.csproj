@@ -5,6 +5,7 @@
     <AssemblyName>NexusStudio.AppCore.Views</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../AppCore.Base/AppCore.Base.csproj" />
     <ProjectReference Include="../AppCore.Ui/AppCore.Ui.csproj" />
   </ItemGroup>
 </Project>

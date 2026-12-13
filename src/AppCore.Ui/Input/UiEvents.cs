@@ -8,13 +8,21 @@ public readonly struct UiClick
 {
     public readonly int Tree;
     public readonly ElementId Element;
+    /// <summary>The element under the pointer at release: the clicked element or one inside it.</summary>
+    public readonly ElementId Target;
     /// <summary>Pointer position in layout units.</summary>
     public readonly float X, Y;
 
     public UiClick(UiTree t, int element, float x, float y)
+        : this(t, element, element, x, y)
+    {
+    }
+
+    public UiClick(UiTree t, int element, int target, float x, float y)
     {
         Tree = t.TreeId;
         Element = t.Id(element);
+        Target = t.Id(target);
         X = x;
         Y = y;
     }

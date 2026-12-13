@@ -4,6 +4,14 @@ using System.IO;
 
 namespace NexusStudio.AppCore.Ui;
 
+/// <summary>What <see cref="UiAssets.Reload"/> did.</summary>
+public enum UiReload : byte
+{
+    None = 0,
+    Sheet = 1,
+    Document = 2,
+}
+
 /// <summary>Where UI asset text comes from during development (a project folder, memory, a pack builder).</summary>
 public interface IUiAssetSource
 {
@@ -104,7 +112,8 @@ public sealed class UiAssets
         return sheet;
     }
 
-    public UxmlAsset? LoadUxml(string path)
+    /// <summary>A compiled document by project path; null (and a problem, unless <paramref name="optional"/>) when there is none.</summary>
+    public UxmlAsset? LoadUxml(string path, bool optional = false)
     {
         path = UiPaths.Normalize(path);
         if (documents.TryGetValue(path, out UxmlAsset? asset))
@@ -114,7 +123,11 @@ public sealed class UiAssets
 
         if (source == null || !source.TryReadText(path, out string text))
         {
-            problems.Add("missing UXML: " + path);
+            if (!optional)
+            {
+                problems.Add("missing UXML: " + path);
+            }
+
             return null;
         }
 
@@ -158,6 +171,50 @@ public sealed class UiAssets
     }
 
     public void Add(UxmlAsset asset) => documents[asset.Path] = asset;
+
+    /// <summary>
+    /// Compiles a file again after it changed (hot reload). A style sheet keeps its object, so trees that use it get
+    /// the new rules when restyled; a document is replaced and is used by the next clone. Returns what was reloaded
+    /// (nothing when the file was never loaded or cannot be read now).
+    /// </summary>
+    public UiReload Reload(string path)
+    {
+        path = UiPaths.Normalize(path);
+        if (source == null || !source.TryReadText(path, out string text))
+        {
+            return UiReload.None;
+        }
+
+        if (sheets.TryGetValue(path, out UiStyleSheet? sheet))
+        {
+            UiStyleSheet fresh = UssParser.Parse(text, path);
+            sheet.ReplaceContent(fresh);
+            Add(sheet);
+            return UiReload.Sheet;
+        }
+
+        if (documents.ContainsKey(path))
+        {
+            documents[path] = UxmlCompiler.Compile(text, path);
+            return UiReload.Document;
+        }
+
+        return UiReload.None;
+    }
+
+    /// <summary>Documents that instantiate the template, directly or through other templates.</summary>
+    public bool Uses(UxmlAsset document, string template)
+    {
+        foreach (UxmlTemplateRef t in document.Templates)
+        {
+            if (t.Path == template || (documents.TryGetValue(t.Path, out UxmlAsset? inner) && inner != document && Uses(inner, template)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Adds several compiled sheets, then resolves their imports (they may refer to each other).</summary>
     public void AddRange(IEnumerable<UiStyleSheet> compiled)

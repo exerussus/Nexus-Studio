@@ -10,6 +10,7 @@ namespace NexusStudio.UiTool;
 ///   nexus-ui check &lt;project&gt; [--verbose]          compile every .uxml, .uss and .tss under Assets and report problems
 ///   nexus-ui pack &lt;project&gt; &lt;out&gt; [entry.uxml...]  compile the entries and everything they use (all when none given) into a pack
 ///   nexus-ui kern &lt;font.ttf&gt; &lt;atlas.json&gt;          write the font's pair kerning (GPOS and kern table) into an msdf-atlas-gen JSON
+///   nexus-ui gen &lt;project&gt; &lt;out.cs&gt; [namespace]     code for the app's screens from Assets/App/app.json (see AppGen)
 /// Exit codes: 0 ok, 1 errors in the assets, 2 bad arguments.
 /// </summary>
 internal static class Program
@@ -31,9 +32,15 @@ internal static class Program
             return FontKerning.Run(args[1], args[2]);
         }
 
+        if (args.Length is 3 or 4 && args[0] == "gen")
+        {
+            return AppGen.Run(args[1], args[2], args.Length == 4 ? args[3] : "App");
+        }
+
         Console.Error.WriteLine("usage: nexus-ui check <project> [--verbose]");
         Console.Error.WriteLine("       nexus-ui pack <project> <out.uipack> [Assets/entry.uxml ...]");
         Console.Error.WriteLine("       nexus-ui kern <font.ttf> <atlas.json>");
+        Console.Error.WriteLine("       nexus-ui gen <project> <out.cs> [namespace]");
         return 2;
     }
 

@@ -416,11 +416,18 @@ public static class UiLayout
         c.Generation = t.LayoutGeneration;
     }
 
+    /// <summary>
+    /// A hidden subtree: no layout, and no cache either (Yoga resets the whole layout record): when shown again it
+    /// is laid out like a new element instead of taking cached sizes of boxes that were zeroed here.
+    /// </summary>
     private static void ZeroOut(UiTree t, int i)
     {
         t.LayoutX[i] = t.LayoutY[i] = t.LayoutW[i] = t.LayoutH[i] = 0;
-        t.Node[i].MeasuredW = t.Node[i].MeasuredH = 0;
-        t.Dirty[i] = false;
+        t.Node[i] = default;
+        t.Node[i].ComputedBasis = float.NaN;
+        t.Cache[i] = default;
+        t.Cache[i].Layout = new CacheEntry { AvailW = -1, AvailH = -1, W = -1, H = -1 };
+        t.Dirty[i] = true;
         for (int c = t.FirstChild[i]; c >= 0; c = t.NextSibling[c])
         {
             ZeroOut(t, c);

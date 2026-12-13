@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="../../Styles/app.uss" />
+    <ui:VisualElement class="hud">
+        <ui:Label name="gold" class="hud__gold" text="Gold: 0" />
+    </ui:VisualElement>
+</ui:UXML>

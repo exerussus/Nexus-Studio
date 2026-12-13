@@ -20,6 +20,36 @@ internal static class LayoutTests
             Assert.Near(30, t.LayoutH[b], "b.h");
         });
 
+        Program.Add("layout: a subtree hidden and shown again is laid out afresh", () =>
+        {
+            var t = new UiTree { Measure = TextLike };
+            int root = t.Create();
+            int page = Child(t, root, Length.Auto, Length.Auto);
+            t.Grow[page] = 1;
+            int panel = Child(t, page, Length.Auto, Length.Px(40));
+            int inner = Child(t, panel, Length.Px(30), Length.Px(10));
+            int bar = Child(t, page, Length.Auto, Length.Auto);
+            t.Direction[bar] = FlexDirection.Row;
+            int text = t.Create(); // a label in a row, measured by its text
+            t.AppendChild(bar, text);
+            t.HasMeasure[text] = true;
+            UiLayout.Run(t, root, 200, 100, 0);
+            Assert.Near(200, t.LayoutW[panel], "panel width before");
+            Assert.Near(200, t.LayoutW[text], "text width before");
+
+            t.Display[page] = Display.None;
+            t.MarkDirty(page);
+            UiLayout.Run(t, root, 200, 100, 0);
+            Assert.Near(0, t.LayoutW[panel], "hidden: zero");
+
+            t.Display[page] = Display.Flex;
+            t.MarkDirty(page);
+            UiLayout.Run(t, root, 200, 100, 0);
+            Assert.Near(200, t.LayoutW[panel], "shown again: the panel has its width (not a cached zero)");
+            Assert.Near(30, t.LayoutW[inner], "and so has its child");
+            Assert.Near(200, t.LayoutW[text], "the text is measured again, not taken as a zero from the hidden pass");
+        });
+
         Program.Add("layout: row grows and centers", () =>
         {
             var t = new UiTree();

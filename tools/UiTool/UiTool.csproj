@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
+    <ProjectReference Include="../../src/AppCore.Views/AppCore.Views.csproj" />
   </ItemGroup>
 </Project>

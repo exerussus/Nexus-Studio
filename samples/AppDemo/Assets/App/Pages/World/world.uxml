@@ -1,0 +1,17 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ns="NexusStudio.AppCore.Ui" xmlns:v="NexusStudio.AppCore.Views">
+    <Style src="../../Styles/app.uss" />
+    <ns:SafeLayer>
+        <ui:VisualElement class="screen">
+            <ui:VisualElement class="header">
+                <ui:Label name="greeting" class="header__title" text="World" />
+                <ui:Button class="button open-settings__navigation" text="Settings" />
+            </ui:VisualElement>
+            <v:FragmentHost host-id="hud" class="hud-host" />
+            <ui:VisualElement class="content">
+                <ui:Label name="counter" class="counter" text="0" />
+                <ui:Button name="add" class="button button--primary" text="+1 gold" />
+                <ui:Button name="logout" class="button" text="Log out" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ns:SafeLayer>
+</ui:UXML>

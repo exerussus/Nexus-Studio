@@ -1,0 +1,6 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="../../Styles/app.uss" />
+    <ui:VisualElement class="loading">
+        <ui:Label name="status" class="loading__status" text="Loading…" />
+    </ui:VisualElement>
+</ui:UXML>

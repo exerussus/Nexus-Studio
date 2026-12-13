@@ -67,6 +67,27 @@ public sealed class UxmlAsset
         Path = path;
     }
 
+    /// <summary>
+    /// Named elements of the document in order, each with the line it is on and, for a template instance, the
+    /// template's project path (its own named elements are inside it). For code generators and checks.
+    /// </summary>
+    public IEnumerable<(string Name, int Line, string? Template)> NamedElements()
+    {
+        for (int n = 0; n < NodeTotal; n++)
+        {
+            UxmlNode node = Nodes[n];
+            string? template = node.Template >= 0 ? Templates[node.Template].Path : null;
+            if (node.Name != 0)
+            {
+                yield return (UiNames.Get(node.Name), node.Line, template);
+            }
+            else if (template != null)
+            {
+                yield return ("", node.Line, template);
+            }
+        }
+    }
+
     /// <summary>Style sheets and templates this document needs.</summary>
     public IEnumerable<string> Dependencies()
     {

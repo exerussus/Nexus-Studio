@@ -1,0 +1,6 @@
+{
+  // the first page is where the app starts
+  "pages": [ "login", { "id": "world", "back": "none" } ],
+  "popups": [ "settings" ],
+  "fragments": [ { "id": "hud", "in": "page:world", "host": "hud" } ]
+}

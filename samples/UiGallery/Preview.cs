@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using NexusStudio.AppCore;
 using NexusStudio.AppCore.Native;
 using NexusStudio.AppCore.Ui;
 
@@ -28,7 +29,7 @@ internal sealed class Preview
     /// <summary>The preview of a folder ("" = APK assets), or null when it has no preview.rsp.</summary>
     public static Preview? Load(string dir)
     {
-        byte[]? rsp = PreviewFiles.Read(dir, "preview.rsp");
+        byte[]? rsp = AppFiles.Read(dir, "preview.rsp");
         if (rsp == null)
         {
             return null;
@@ -80,20 +81,5 @@ internal sealed class Preview
         }
 
         return new Preview { Dir = dir, Screen = screen, Theme = theme, ReferenceWidth = refWidth, Registry = registry, Bench = bench };
-    }
-}
-
-/// <summary>Files of the gallery: APK assets / files next to the executable, or a folder given by an absolute path.</summary>
-internal static class PreviewFiles
-{
-    public static byte[]? Read(string dir, string path)
-    {
-        if (dir.Length == 0)
-        {
-            return NxUtil.LoadFile(path);
-        }
-
-        string full = Path.Combine(dir, path);
-        return File.Exists(full) ? File.ReadAllBytes(full) : null;
     }
 }

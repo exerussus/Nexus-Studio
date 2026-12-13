@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using NexusStudio.AppCore.Ui;
+using NexusStudio.AppCore;
 
 namespace NexusStudio.AppCore.Views;
 
@@ -22,7 +23,7 @@ public unsafe struct ViewHooks
 /// (display: none), so showing it again costs no allocation. Setting up (the table, first mounts) allocates;
 /// switching views does not.
 /// </summary>
-public sealed unsafe class AppViews
+public sealed unsafe partial class AppViews : IDisposable
 {
     /// <summary>Element type of a fragment host in layouts; host-id names it.</summary>
     public const string FragmentHostType = "NexusStudio.AppCore.Views.FragmentHost";
@@ -48,7 +49,7 @@ public sealed unsafe class AppViews
     public readonly ViewHooks[] Hooks;
 
     // ---- pages (by slot; only page slots are used)
-    public readonly PageBack[] Back;
+    public readonly PageBack[] BackAction;
     /// <summary>Page slot for <see cref="PageBack.ToPage"/>, -1 = none.</summary>
     public readonly int[] BackTarget;
 
@@ -61,7 +62,7 @@ public sealed unsafe class AppViews
     public readonly int[] Host;
 
     // ---- state
-    /// <summary>The page on screen; none before the first <see cref="ShowPage"/>.</summary>
+    /// <summary>The page on screen; none before <see cref="Start"/>.</summary>
     public PageId CurrentPage { get; private set; } = PageId.None;
     private readonly int[] popupStack;
     private int popupCount;
@@ -114,7 +115,7 @@ public sealed unsafe class AppViews
         RootOf = new int[Count];
         Shown = new bool[Count];
         Hooks = new ViewHooks[Count];
-        Back = new PageBack[Count];
+        BackAction = new PageBack[Count];
         BackTarget = new int[Count];
         Owner = new int[Count];
         HostName = new int[Count];
@@ -133,7 +134,7 @@ public sealed unsafe class AppViews
         for (int s = 0; s < Count; s++)
         {
             AppManifest.Entry e = entries[s];
-            Back[s] = e.Back;
+            BackAction[s] = e.Back;
             if (e.Back == PageBack.ToPage && e.BackTarget != null && slotById.TryGetValue(e.BackTarget, out int target) && Kind[target] == ViewKind.Page)
             {
                 BackTarget[s] = target;
@@ -147,11 +148,17 @@ public sealed unsafe class AppViews
         }
 
         fill = UssParser.ParseInline("position: absolute; left: 0; top: 0; right: 0; bottom: 0;", "app-views");
+        history = new int[HistoryCapacity];
         grow = UssParser.ParseInline("flex-grow: 1;", "app-views");
         PagesLayer = Layer("nexus-pages-layer");
         PopupsLayer = Layer("nexus-popups-layer");
         ScreensLayer = Layer("nexus-screens-layer");
+        BuildActions();
+        clicks = Events<UiClick>.Subscribe();
     }
+
+    /// <summary>Stops reading clicks (the tree and its elements stay).</summary>
+    public void Dispose() => Events<UiClick>.Unsubscribe(ref clicks);
 
     private void Collect(List<AppManifest.Entry> from, List<AppManifest.Entry> to)
     {
@@ -229,38 +236,6 @@ public sealed unsafe class AppViews
     public void SetHooks(PopupId popup, ViewHooks hooks) => Hooks[popup.Slot] = hooks;
 
     public void SetHooks(FragmentId fragment, ViewHooks hooks) => Hooks[fragment.Slot] = hooks;
-
-    // ------------------------------------------------------------------ pages
-
-    /// <summary>Puts the page on screen in place of the current one. Popups stay as they are.</summary>
-    public bool ShowPage(PageId page)
-    {
-        int s = page.Slot;
-        if (!IsKind(s, ViewKind.Page))
-        {
-            return false;
-        }
-
-        if (CurrentPage.Slot == s)
-        {
-            return true;
-        }
-
-        if (!Mount(s))
-        {
-            return false;
-        }
-
-        int previous = CurrentPage.Slot;
-        if (previous >= 0)
-        {
-            SetVisible(previous, false);
-        }
-
-        CurrentPage = page;
-        SetVisible(s, true);
-        return true;
-    }
 
     // ------------------------------------------------------------------ popups
 
@@ -433,6 +408,7 @@ public sealed unsafe class AppViews
         }
 
         RootOf[s] = root;
+        MarkActions(root);
         if (Kind[s] != ViewKind.Fragment)
         {
             BindHosts(s);

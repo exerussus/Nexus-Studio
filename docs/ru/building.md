@@ -10,8 +10,9 @@
 | C#-привязки | `src/AppCore.Native/` | .NET 11 |
 | Прототип | `samples/Prototype/` | .NET 11, NativeAOT |
 | Галерея UI | `samples/UiGallery/` | .NET 11, NativeAOT |
+| Демо приложения (страницы, попапы, сгенерированный код) | `samples/AppDemo/` | .NET 11, NativeAOT |
 | Упаковщик APK | `tools/ApkBuild/` | .NET 11 |
-| Инструмент UI-ассетов `nexus-ui` (check, pack, kern) | `tools/UiTool/` | .NET 11, NativeAOT |
+| Инструмент UI-ассетов `nexus-ui` (check, pack, kern, gen) | `tools/UiTool/` | .NET 11, NativeAOT |
 | Снимки UI `nexus-uishot` (Windows) | `tools/UiShot/` | .NET 11, NativeAOT |
 
 SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
@@ -47,6 +48,16 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 Галерея также понимает `NX_SCROLL=y` (прокрутка страницы в единицах раскладки) и `NX_TYPE=text` (текст, набранный в поле) для снимков по сценарию (`gallery.input`). Ввод и контролы: [ui-input.md](ui-input.md).
 
 Режим предпросмотра показывает вместо галереи один экран другого проекта, чтобы посмотреть и замерить его на устройстве. Подготовьте папку с деревом `Assets/` проекта (UXML, USS, TSS, картинки) и `preview.rsp` с аргументами `nexus-uishot`, по одному на строку (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `name=Assets/screen.uxml`; показывается первый экран, `NX_PREVIEW_SCREEN=name` выбирает другой). С `--bench` галерея проводит замер по сценарию и пишет в лог строку `NXBENCH` на каждую фазу (60 кадров в секунду, кадр в секунду, простой). На Windows запустите галерею с `NX_PREVIEW=<папка>` (задача `preview.measure` берёт `artifacts/preview`); для Android публикуйте с `-p:NxPreview=<папка>` (относительно `samples/UiGallery`), получится `artifacts/uigallery/nexus-uigallery-preview.apk` (задача `preview.android`).
+
+## Демо приложения
+
+`samples/AppDemo` — приложение из страниц, попапа, фрагмента и экрана загрузки ([app-views.md](app-views.md)); код его вью генерируется из `Assets/App/app.json` и вёрстки на каждой сборке (`src/AppCore.Views/build/AppViews.targets`). Задачи: `appdemo.win`, `appdemo.android`.
+
+Сценарий (flow) проходит по экранам и замеряет их: шаг на строку — `wait <с>`, `page <id> [screen]`, `popup <id>`, `back`, `repeat <n>`, `shot <file.bmp>` (Windows), `dump`, `quit` (см. `samples/AppDemo/Flow.cs`). Каждый шаг пишет строку `NXAPP`: самое долгое обновление (где строятся и переключаются вью), кадры, время стадий UI и выделенные байты. На Windows `NX_FLOW=<файл>` задаёт сценарий (`appdemo.tour` гоняет `samples/AppDemo/flows/tour.txt` и сохраняет снимки); на Android он упаковывается в APK через `-p:NxFlow=<файл>` (`appdemo.android.measure`). `NX_SECONDS=<с>` — выход через это время.
+
+Так же можно гонять экраны другого проекта: папка с его деревом `Assets/` (с `Assets/App/app.json`), `app.rsp` (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `--host-type`, по одному на строку) и `flow.txt`. На Windows — `NX_APP=<папка>` (задача `appdemo.external.win` берёт `artifacts/appgate`); для Android `-p:NxApp=<папка>` собирает `artifacts/appdemo/nexus-appdemo-external.apk` (`appdemo.external`).
+
+Горячая перезагрузка: `appdemo.win.dev` собирает с `-p:NxHotReload=true`; запущенное с `NX_HOTRELOAD=samples/AppDemo`, демо читает экраны из исходников и показывает сохранённые правки на ходу (`appdemo.reload`).
 
 ## Шрифты
 

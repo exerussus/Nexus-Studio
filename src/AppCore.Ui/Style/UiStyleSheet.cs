@@ -153,6 +153,48 @@ public sealed class UiStyleSheet
         Path = path;
     }
 
+    /// <summary>
+    /// Takes the rules of another compile of the same file (hot reload): trees that use this sheet see the new
+    /// rules once they are restyled (<see cref="UiTree.RestyleAll"/>). Imports are resolved again by the loader.
+    /// </summary>
+    internal void ReplaceContent(UiStyleSheet from)
+    {
+        diagnostics.Clear();
+        diagnostics.AddRange(from.diagnostics);
+        imports.Clear();
+        imports.AddRange(from.imports);
+        ImportedSheets.Clear();
+        Tokens = from.Tokens;
+        TokenTotal = from.TokenTotal;
+        Decls = from.Decls;
+        DeclTotal = from.DeclTotal;
+        Values = from.Values;
+        ValueTotal = from.ValueTotal;
+        Rules = from.Rules;
+        RuleTotal = from.RuleTotal;
+        Selectors = from.Selectors;
+        SelectorTotal = from.SelectorTotal;
+        Parts = from.Parts;
+        PartTotal = from.PartTotal;
+        PartClasses = from.PartClasses;
+        PartClassTotal = from.PartClassTotal;
+        Copy(from.ByClass, ByClass);
+        Copy(from.ByType, ByType);
+        Copy(from.ByName, ByName);
+        Universal = from.Universal;
+        Index = from.Index;
+        PseudoUsed = from.PseudoUsed;
+    }
+
+    private static void Copy(Dictionary<int, IndexRange> from, Dictionary<int, IndexRange> to)
+    {
+        to.Clear();
+        foreach (KeyValuePair<int, IndexRange> kv in from)
+        {
+            to.Add(kv.Key, kv.Value);
+        }
+    }
+
     internal ReadOnlySpan<UssToken> TokenSpan(int start, int count) => new(Tokens, start, count);
 
     internal int AddToken(in UssToken t)

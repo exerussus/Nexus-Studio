@@ -278,7 +278,7 @@ public sealed class UiInput
                 int hit = UiHit.Pick(t, root, x, y);
                 if (hit >= 0 && UiHit.IsWithin(t, hit, Pressed))
                 {
-                    Click(Pressed, x, y);
+                    Click(Pressed, hit, x, y);
                 }
             }
         }
@@ -355,7 +355,7 @@ public sealed class UiInput
         }
     }
 
-    private void Click(int element, float x, float y)
+    private void Click(int element, int target, float x, float y)
     {
         if (t.Control[element] == UiControl.Toggle)
         {
@@ -370,7 +370,7 @@ public sealed class UiInput
             return;
         }
 
-        Events<UiClick>.Write(new UiClick(t, element, x, y));
+        Events<UiClick>.Write(new UiClick(t, element, target, x, y));
     }
 
     private void SetHover(int leaf)

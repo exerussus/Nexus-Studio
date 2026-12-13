@@ -134,6 +134,30 @@ public sealed partial class UiTree
         return id;
     }
 
+    /// <summary>Restyles every element: after sheets changed in place (hot reload).</summary>
+    public void RestyleAll()
+    {
+        PseudoUsed = PseudoState.None;
+        for (int s = 0; s < sheetTotal; s++)
+        {
+            PseudoUsed |= sheets[s].PseudoUsed;
+            foreach (UiStyleSheet imported in sheets[s].ImportedSheets)
+            {
+                PseudoUsed |= imported.PseudoUsed;
+            }
+        }
+
+        for (int i = 0; i < Count; i++)
+        {
+            if (Alive[i] && Parent[i] < 0)
+            {
+                MarkStyleDirty(i, true);
+            }
+        }
+
+        Changed = true;
+    }
+
     /// <summary>Attaches a sheet: it applies to the element and its descendants. Later sheets win ties.</summary>
     public void AddStyleSheet(int i, UiStyleSheet sheet)
     {

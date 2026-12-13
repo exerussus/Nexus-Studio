@@ -1,0 +1,7 @@
+# The same walk without screenshots, for the phone (logcat lines NXAPP).
+wait 2
+page world screen
+popup settings
+back
+page login screen
+repeat 3

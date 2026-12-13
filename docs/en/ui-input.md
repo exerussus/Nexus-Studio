@@ -24,7 +24,7 @@ UI events are typed streams (`Events<T>`): no names, no strings, read in batches
 
 | Event | When |
 | --- | --- |
-| `UiClick` | press and release on a clickable element (Buttons, or anything with `UiInteract.Clickable`) |
+| `UiClick` | press and release on a clickable element (Buttons, or anything with `UiInteract.Clickable`); `Element` is that element, `Target` the element under the pointer at release (the same or one inside it) |
 | `UiValueChanged` | a toggle (0/1) or a slider changed by the user |
 | `UiTextChanged` | the text of a field changed |
 | `UiSubmit` | Enter in a field |

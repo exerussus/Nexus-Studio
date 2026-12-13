@@ -406,6 +406,136 @@
         "NX_MODE": "continuous"
       },
       "timeout": 60
+    },
+    "appdemo.win": {
+      "summary": "Publish the app demo for Windows x64 (NativeAOT) into artifacts/appdemo/win-x64",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/appdemo/win-x64",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/appdemo/win-x64/appdemo.exe"
+      ]
+    },
+    "appdemo.win.dev": {
+      "summary": "Publish the app demo for Windows x64 with hot reload (NX_HOTRELOAD) into artifacts/appdemo/win-x64-dev",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/appdemo/win-x64-dev",
+        "--nologo",
+        "-p:NxHotReload=true"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/appdemo/win-x64-dev/appdemo.exe"
+      ]
+    },
+    "appdemo.tour": {
+      "summary": "Run the Windows app demo through samples/AppDemo/flows/tour.txt: NXAPP lines per step and screenshots artifacts/appdemo/shot-*.bmp (quits after 40 s at most)",
+      "program": "artifacts/appdemo/win-x64/appdemo.exe",
+      "args": [],
+      "env": {
+        "NX_FLOW": "samples/AppDemo/flows/tour.txt",
+        "NX_SECONDS": "40"
+      },
+      "timeout": 120
+    },
+    "appdemo.reload": {
+      "summary": "Run the hot-reload build of the app demo on its sources (samples/AppDemo) with the flow artifacts/appdemo/reload-flow.txt; edits of the screens show up while it runs (quits after 30 s at most)",
+      "program": "artifacts/appdemo/win-x64-dev/appdemo.exe",
+      "args": [],
+      "env": {
+        "NX_HOTRELOAD": "samples/AppDemo",
+        "NX_FLOW": "artifacts/appdemo/reload-flow.txt",
+        "NX_SECONDS": "30"
+      },
+      "timeout": 120
+    },
+    "appdemo.android": {
+      "summary": "Publish the app demo for Android arm64 (NativeAOT) and pack artifacts/appdemo/nexus-appdemo.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/appdemo/android-arm64",
+        "--nologo"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/appdemo/nexus-appdemo.apk"
+      ]
+    },
+    "appdemo.android.measure": {
+      "summary": "The Android app demo with samples/AppDemo/flows/measure.txt packed: walks the screens on launch and logs NXAPP lines; artifacts/appdemo/nexus-appdemo-measure.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/appdemo/android-arm64",
+        "--nologo",
+        "-p:NxFlow=flows/measure.txt",
+        "-p:NxApkName=nexus-appdemo-measure.apk"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/appdemo/nexus-appdemo-measure.apk"
+      ]
+    },
+    "appdemo.external": {
+      "summary": "The Android app demo showing another project's screens from artifacts/appgate (a local folder: app.rsp, flow.txt, Assets/ with App/app.json); artifacts/appdemo/nexus-appdemo-external.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/appdemo/android-arm64",
+        "--nologo",
+        "-p:NxApp=../../artifacts/appgate"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/appdemo/nexus-appdemo-external.apk"
+      ]
+    },
+    "appdemo.external.win": {
+      "summary": "Run the Windows app demo on another project's screens in artifacts/appgate (NX_APP) with its flow.txt; quits after 25 s",
+      "program": "artifacts/appdemo/win-x64/appdemo.exe",
+      "args": [],
+      "env": {
+        "NX_APP": "artifacts/appgate",
+        "NX_SECONDS": "25"
+      },
+      "timeout": 60
     }
   }
 }

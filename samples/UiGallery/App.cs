@@ -10,50 +10,6 @@ using NexusStudio.AppCore.Ui;
 
 namespace NexusStudio.UiGallery;
 
-/// <summary>Assets shipped with the app (next to the executable, or APK assets), or of a folder, by project path.</summary>
-internal sealed class NxAssetSource(string dir = "") : IUiAssetSource
-{
-    public bool TryReadText(string path, out string text)
-    {
-        byte[]? bytes = PreviewFiles.Read(dir, path);
-        text = bytes == null ? string.Empty : Encoding.UTF8.GetString(bytes);
-        return bytes != null;
-    }
-}
-
-/// <summary>Background images: loaded and uploaded on first use, then cached by path.</summary>
-internal sealed unsafe class NxImages(string dir = "") : IUiImages
-{
-    private readonly Dictionary<int, UiImage> cache = new();
-
-    public bool TryGet(int path, out UiImage image)
-    {
-        if (cache.TryGetValue(path, out image))
-        {
-            return image.Texture != 0;
-        }
-
-        image = default;
-        byte[]? bytes = PreviewFiles.Read(dir, UiPaths.Normalize(UiNames.Get(path)));
-        if (bytes != null)
-        {
-            int w, h;
-            fixed (byte* p = bytes)
-            {
-                uint tex = Nx.TextureLoad(p, (nuint)bytes.Length, &w, &h);
-                image = new UiImage(tex, w, h);
-            }
-        }
-        else
-        {
-            NxUtil.Log("uigallery: image not found: " + UiNames.Get(path));
-        }
-
-        cache[path] = image;
-        return image.Texture != 0;
-    }
-}
-
 /// <summary>
 /// The gallery: one UXML screen on <see cref="AppLoop"/>. It sleeps while nothing changes (on demand);
 /// buttons switch the frame mode and the stats overlay, controls report their values through UI events.
@@ -149,7 +105,7 @@ internal struct GalleryApp : IApp
 
         string dir = preview?.Dir ?? "";
         string screen = preview?.Screen ?? "Assets/Ui/Gallery.uxml";
-        var assets = new UiAssets(new NxAssetSource(dir));
+        var assets = new UiAssets(new AppAssetSource(dir));
         UxmlAsset? doc = assets.LoadUxml(screen);
         if (doc == null)
         {
@@ -191,7 +147,7 @@ internal struct GalleryApp : IApp
         }
 
         surface = new UiSurface(tree, root) { ReferenceWidth = preview?.ReferenceWidth ?? 0 };
-        surface.Renderer.Images = new NxImages(dir);
+        surface.Renderer.Images = new AppImages(dir);
         if (preview == null)
         {
             surface.Renderer.SyntheticBoldWeight = 0.045f; // the gallery thickens simulated bold (UI Toolkit only widens it)
@@ -559,23 +515,15 @@ internal struct GalleryApp : IApp
 
     // ------------------------------------------------------------------ setup and report
 
-    private static unsafe UiFont? LoadFont(string json, string rgba)
+    private static UiFont? LoadFont(string json, string rgba)
     {
-        byte[]? meta = NxUtil.LoadFile(json);
-        byte[]? pixels = NxUtil.LoadFile(rgba);
-        if (meta == null || pixels == null)
+        UiFont? f = AppFiles.LoadMsdfFont(json, rgba);
+        if (f == null)
         {
             NxUtil.Log("uigallery: font not found");
-            return null;
         }
 
-        UiFont f = UiFont.FromMsdfJson("default", meta);
-        fixed (byte* p = pixels)
-        {
-            f.Texture = Nx.TextureCreate((int)f.AtlasWidth, (int)f.AtlasHeight, p);
-        }
-
-        return f.Texture != 0 ? f : null;
+        return f;
     }
 
     private static string Backend(int b) => b switch

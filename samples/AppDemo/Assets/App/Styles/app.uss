@@ -1,0 +1,156 @@
+:root {
+    --bg: rgb(18, 22, 28);
+    --panel: rgb(30, 36, 46);
+    --line: rgb(52, 60, 74);
+    --text: rgb(226, 230, 236);
+    --dim: rgb(140, 150, 166);
+    --accent: rgb(86, 156, 255);
+}
+
+.screen {
+    flex-grow: 1;
+    background-color: var(--bg);
+    padding: 24px;
+}
+
+.title {
+    font-size: 30px;
+    color: var(--text);
+    -unity-font-style: bold;
+    margin: 48px 0 8px 0;
+}
+
+.subtitle {
+    font-size: 14px;
+    color: var(--dim);
+    white-space: normal;
+    margin: 0 0 32px 0;
+}
+
+.button {
+    height: 48px;
+    margin: 6px 0;
+    border-width: 0;
+    border-radius: 10px;
+    background-color: var(--panel);
+    color: var(--text);
+    font-size: 16px;
+    transition: background-color 0.12s;
+}
+
+.button:hover {
+    background-color: var(--line);
+}
+
+.button:active {
+    background-color: rgb(64, 74, 92);
+}
+
+.button--primary {
+    background-color: var(--accent);
+    color: rgb(255, 255, 255);
+}
+
+.button--primary:hover, .button--primary:active {
+    background-color: rgb(110, 172, 255);
+}
+
+.header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.header__title {
+    flex-grow: 1;
+    font-size: 22px;
+    color: var(--text);
+    -unity-font-style: bold;
+}
+
+.header .button {
+    width: 110px;
+    margin: 0;
+}
+
+.hud-host {
+    height: 56px;
+    margin-bottom: 16px;
+}
+
+.hud {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 16px;
+    border-radius: 12px;
+    background-color: var(--panel);
+}
+
+.hud__gold {
+    font-size: 18px;
+    color: rgb(255, 204, 92);
+}
+
+.content {
+    flex-grow: 1;
+    justify-content: center;
+}
+
+.counter {
+    font-size: 56px;
+    color: var(--text);
+    -unity-text-align: middle-center;
+    margin-bottom: 24px;
+}
+
+.dimmer {
+    flex-grow: 1;
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.popup-center {
+    justify-content: center;
+    padding: 24px;
+}
+
+.panel {
+    padding: 20px;
+    border-radius: 16px;
+    background-color: var(--panel);
+}
+
+.panel__title {
+    font-size: 20px;
+    color: var(--text);
+    -unity-font-style: bold;
+    margin-bottom: 12px;
+}
+
+.panel .unity-toggle, .panel .unity-base-slider {
+    margin: 8px 0;
+}
+
+.panel .unity-label {
+    color: var(--text);
+}
+
+.loading {
+    flex-grow: 1;
+    background-color: var(--bg);
+    justify-content: center;
+    align-items: center;
+}
+
+.loading__status {
+    font-size: 16px;
+    color: var(--dim);
+}
+
+.unity-base-field__label {
+    color: var(--dim);
+}
+
+.panel .button {
+    margin-top: 16px;
+    background-color: var(--line);
+}

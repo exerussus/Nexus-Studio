@@ -3,6 +3,25 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.15.0] — 2026-12-13
+
+### Added
+- Navigation in `AppViews`: `Start`, `SwitchToPage`, `SwitchToPrevPage` and `Back` with a history of the last 8 pages (back takes the entry off and does not put the page left on it); a page switch closes the open popups; «back» closes the top popup first, then follows the page's `back` setting (`none` does nothing for the system key). `Update(now)` runs the steps and wakes the loop at `NextWake`.
+- Actions in layouts: classes `to-<page>__navigation`, `open-<popup>__navigation` and `to-back-page__navigation` on a button or any element; back on an element that is not a button acts as a dimmer (only a click on the element itself); a control inside keeps its click.
+- Loading screen: `Assets/App/Screens/Loading/loading.uxml` (or a built-in one) covers a switch with `withScreen: true`: it is drawn before the page is built and stays at least `LoadingMinSeconds`; requests during the switch run after it under the same screen. `SetLoadingStatus` fills the `status` label.
+- Generated views' code: `nexus-ui gen` writes, from `app.json` and the layouts, a static partial class per view (`Id`, the named elements `E`, partial `OnInit`, `OnShow`, `OnHide`) and `Views.Connect`; `src/AppCore.Views/build/AppViews.targets` runs it before the compiler when the inputs change. Names used twice and missing layouts stop the build.
+- Hot reload during development: `UiAssets.Reload` compiles a changed sheet in place or replaces a document, `UiTree.RestyleAll` restyles, `AppViews.ReloadLayout` rebuilds the views built from a layout (hooks run again, visibility, popup order and fragments are kept), `AppHotReload` watches a project's `Assets/` and applies changes on the main thread.
+- `UiClick.Target`: the element under the pointer at release.
+- `AppFiles` (`src/AppCore`): reading app files and MSDF fonts, `AppAssetSource`, `AppImages`.
+- `samples/AppDemo`: pages, a popup, a fragment and the loading screen with generated code; a scripted flow logs `NXAPP` lines per step and takes screenshots; it can drive another project's screens (`NX_APP`, `-p:NxApp`). Tasks `appdemo.*`.
+
+### Changed
+- `AppViews.ShowPage` is replaced by `Start` and `SwitchToPage`; the field `Back` is now `BackAction`.
+
+### Fixed
+- Layout: a subtree hidden with display: none and shown again took zero sizes from the layout cache (its children stayed at 0×0, and text was measured as empty). A hidden subtree now drops its cache, as Yoga does.
+- App loop: a timer asked for during an update for a moment already passed was consumed by the frame drawn in the same iteration, and an on-demand app could sleep for good. Only a timer due when the iteration began draws now; one asked for during the updates runs the next iteration.
+
 ## [0.14.0] — 2026-12-13
 
 ### Added

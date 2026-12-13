@@ -1,0 +1,11 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ns="NexusStudio.AppCore.Ui">
+    <Style src="../../Styles/app.uss" />
+    <ns:SafeLayer>
+        <ui:VisualElement class="screen">
+            <ui:Label class="title" text="Nexus App Demo" />
+            <ui:Label class="subtitle" text="Pages, a popup, a fragment and the loading screen, described by app.json and driven by generated code." />
+            <ui:TextField name="player" label="Name" value="Player" />
+            <ui:Button name="enter" class="button button--primary" text="Enter" />
+        </ui:VisualElement>
+    </ns:SafeLayer>
+</ui:UXML>

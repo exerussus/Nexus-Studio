@@ -315,17 +315,14 @@ public static unsafe class AppLoop
 
                 float styleUs = (float)Stopwatch.GetElapsedTime(s0).TotalMicroseconds;
                 uiChanged = UiChanged();
+                // only a timer due when this iteration began draws now; one asked for during the updates (even for
+                // now) is the next iteration's: it means "update again", which a frame alone would not do
                 FrameReason reasons = FramePlanner.Decide(p, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil,
-                    timerDue ? now : AppFrame.WakeTime, lastFrame);
+                    timerDue ? now : double.PositiveInfinity, lastFrame);
                 if (reasons != FrameReason.None)
                 {
                     // consumed before drawing: the frame may ask for new ones (a timer, a request)
                     AppFrame.Pending = FrameReason.None;
-                    if ((reasons & FrameReason.Timer) != 0 && now >= AppFrame.WakeTime - FramePlanner.Slack)
-                    {
-                        AppFrame.WakeTime = double.PositiveInfinity;
-                    }
-
                     DrawFrame(ref app, reasons, time, clear, styleUs, ref st);
                     lastFrame = now;
                 }
