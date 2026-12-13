@@ -3,6 +3,17 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.19.0] — 2026-12-14
+
+### Added
+- `host.upgrade`: replaces the running host with a new build and restarts it (`--build host.win` builds it first); the new host takes over the port and the efc channel only after the old one has answered and exited, and a new host that does not start is rolled back.
+- The guard (`nexus guard`, `guard.install`, `guard.status`, `guard.uninstall`): starts the host when a request comes to the efc channel and the host is down, keeping the channel's pulse meanwhile; on Windows it goes into the user's autostart.
+- `nexus --version`; `host.status` shows the executable.
+
+### Changed
+- The host runs from its own copy in `.nexus/bin/` (`nexus start` installs it), so building the host does not collide with the running one. One host per project is enforced with `.nexus/host.lock`.
+- The native core builds SDL with video and events only: audio, joystick, haptic, HIDAPI, power, sensor, dialog and tray are off until a module needs them. App demo: APK 2.20 → 1.99 MB, Windows exe 4.01 → 3.55 MB; `libSDL3.so` 1.88 → 1.35 MB.
+
 ## [0.18.0] — 2026-12-13
 
 ### Added

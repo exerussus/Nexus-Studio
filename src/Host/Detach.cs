@@ -65,7 +65,7 @@ internal static partial class Detach
     }
 
     /// <summary>Windows command-line quoting (CommandLineToArgvW rules).</summary>
-    private static string Quote(string a)
+    public static string Quote(string a)
     {
         if (a.Length > 0 && a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0)
         {

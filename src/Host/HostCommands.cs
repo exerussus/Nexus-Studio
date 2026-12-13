@@ -171,6 +171,7 @@ internal static class HostCommands
         c.Data["project"] = h.Project.Root;
         c.Data["pid"] = Environment.ProcessId;
         c.Data["version"] = HostState.Version;
+        c.Data["exe"] = Environment.ProcessPath;
         c.Data["http"] = h.HttpPort;
         c.Data["efc"] = h.Project.Relative(h.ChannelDir);
         int running = h.Calls.Running().Count();

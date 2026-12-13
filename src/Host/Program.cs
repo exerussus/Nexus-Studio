@@ -11,7 +11,9 @@ namespace NexusStudio.Host;
 /// nexus — the host of a project and its command-line client.
 /// <code>
 /// nexus serve                 run the host here (HTTP on 127.0.0.1, efc channel .nexus/efc)
-/// nexus start | stop          start the host in the background / stop it
+/// nexus start | stop          start the host in the background (from its copy in .nexus/bin) / stop it
+/// nexus --version             the version of this build
+/// nexus guard                 the guard: starts the host when a request comes to the efc channel (guard.install)
 /// nexus mcp                   the host's commands as MCP tools (stdio)
 /// nexus wait &lt;id&gt;            the result of a call that was still running
 /// nexus batch &lt;file.json&gt;     a batch of steps (the efc format)
@@ -26,6 +28,12 @@ internal static class Program
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         var args = new List<string>(argv);
+        if (args.Count == 1 && args[0] == "--version")
+        {
+            Console.WriteLine(HostState.Version);
+            return Exit.Ok;
+        }
+
         string? projectDir = Take(args, "--project");
         bool json = TakeFlag(args, "--json");
         bool noWait = TakeFlag(args, "--no-wait");
@@ -58,7 +66,10 @@ internal static class Program
                         Console.SetError(file);
                     }
 
-                    return new HostState(project).Run();
+                    // serve --after <pid>: an option of serve itself, after the command
+                    int at = args.IndexOf("--after");
+                    int after = at > 0 && at + 1 < args.Count && int.TryParse(args[at + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int a) ? a : 0;
+                    return new HostState(project).Run(after);
                 case "start":
                 {
                     if (Instance.Read(project) is { } running && Instance.Alive(running))
@@ -74,6 +85,8 @@ internal static class Program
 
                 case "mcp":
                     return Mcp.Run(project);
+                case "guard":
+                    return args.Contains("--detach") ? Guard.Detached(project) : Guard.Run(project);
             }
 
             using Client? client = Client.Connect(project, start: args[0] != "stop", out string? whyNot);

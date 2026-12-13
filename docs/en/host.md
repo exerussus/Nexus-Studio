@@ -46,6 +46,8 @@ nexus --no-wait <command>   print the call id and return; nexus wait <id> for th
 nexus batch <file.json>     several commands in one call (see Batches)
 nexus mcp                   MCP server on stdio
 nexus stop                  stop the host
+nexus guard                 start the host whenever a request comes to the efc channel
+nexus --version             the version of this build
 ```
 
 Options before the command: `--project <folder>` (otherwise the folder with `nexus.tasks.json` or `.nexus` above the
@@ -55,13 +57,42 @@ its state in `.nexus/` (git-ignored): `host.json` (port, token, pid), `artifacts
 On Windows `nexus start` breaks away from the job of the process that started it, so a task runner that waits for
 its children does not wait for the host.
 
+The host runs from its own copy, `.nexus/bin/nexus.exe`: `nexus start` copies the build it was started from there
+and remembers it (`.nexus/bin/source.txt`). A build can then write a new `nexus` while the host serves.
+
 Tasks: `host.win` (publishes `artifacts/host/nexus.exe`), `host.start`, `host.stop`.
+
+### Upgrading the running host
+
+`host.upgrade [--build <task>] [--from <exe>] [--force]` runs the build task (e.g. `host.win`), checks that the new
+build starts (`nexus --version`), renames the running exe to `.old`, puts the new one in place and starts it with
+`--after <pid>`. The new host reports in (`.nexus/upgrade.json`), waits until the old one has answered the call and
+exited, then takes the port and the efc channel; requests that come meanwhile wait in the channel. A new host that
+does not report in 15 s is killed and the old exe is put back, so the host is never left down. With other calls
+running it refuses (code 6) unless `--force`.
+
+### The guard
+
+The command line and MCP start the host when it is down; an efc client cannot. The guard does it for them: a small
+process (`nexus guard`, one per project) that, while the host is down, keeps the channel's pulse with
+`state: "busy"` and starts the host when a request appears; the host then takes the pulse over. So the host runs
+only when asked for and comes back after a stop or a crash.
+
+| Command | What |
+| --- | --- |
+| `guard.install` | copies the host's build to `.nexus/bin/guard/`, adds it to the user's autostart on Windows (HKCU Run) and starts it |
+| `guard.status` | running or not, autostart |
+| `guard.uninstall` | stops it and takes it out of autostart (the host keeps running) |
+
+It writes what it does to `.nexus/guard.log`. Two hosts never serve one project: `.nexus/host.lock` is held for
+the life of the host.
 
 ## Host commands
 
 | Command | What |
 | --- | --- |
-| `ping`, `host.status`, `host.stop` | the host itself |
+| `ping`, `host.status`, `host.stop`, `host.upgrade` | the host itself |
+| `guard.install`, `guard.status`, `guard.uninstall` | the guard that starts the host on demand |
 | `task.list`, `task.run <name>` | tasks of `nexus.tasks.json` with the toolchain's environment |
 | `device.list`, `device.use <id>` | Android devices; the device the commands use without `--device` (kept in `.nexus/device.txt`) |
 | `device.wake` | turns the screen on and takes away a lock screen without a PIN; fails when a person has to unlock it (an app behind a dark screen is paused). Some firmware (MIUI) does not let adb press keys: then it only checks |

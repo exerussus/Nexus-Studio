@@ -49,17 +49,16 @@ internal sealed class Client : IDisposable
     }
 
     /// <summary>Starts <c>nexus serve</c> for the project in the background and waits until it answers.</summary>
-    public static Instance.Info? StartHost(Project project, out string? why)
+    public static Instance.Info? StartHost(Project project, out string? why) => StartHost(project, null, out why);
+
+    /// <param name="exe">The host to start; null: this program, installed into .nexus/bin first.</param>
+    public static Instance.Info? StartHost(Project project, string? exe, out string? why)
     {
         why = null;
-        string self = Environment.ProcessPath ?? "nexus";
         Directory.CreateDirectory(project.Dir);
-        if (Detach.Start(self, new[] { "--project", project.Root, "--log", "serve" }, project.Root) == 0)
-        {
-            StartAttached(self, project, out why);
-        }
-
-        if (why != null)
+        exe ??= Upgrade.Install(project);
+        string[] args = { "--project", project.Root, "--log", "serve" };
+        if (Detach.Start(exe, args, project.Root) == 0 && StartAttached(exe, args, project.Root, out why) == null)
         {
             return null;
         }
@@ -79,33 +78,32 @@ internal sealed class Client : IDisposable
         return null;
     }
 
-    private static void StartAttached(string self, Project project, out string? why)
+    /// <summary>Starts the host without Detach (not Windows, or the job does not allow breaking away). The pid, or null.</summary>
+    public static int? StartAttached(string exe, string[] args, string cwd, out string? why)
     {
         why = null;
-        var psi = new ProcessStartInfo(self) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = project.Root };
-        psi.ArgumentList.Add("--project");
-        psi.ArgumentList.Add(project.Root);
-        psi.ArgumentList.Add("--log");
-        psi.ArgumentList.Add("serve");
-        Directory.CreateDirectory(project.Dir);
+        var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = cwd };
+        foreach (string a in args)
+        {
+            psi.ArgumentList.Add(a);
+        }
 
         // the host gets pipes of its own, closed at once (it writes to .nexus/host.log): it must not hold the
         // caller's output open, or whoever waits for the caller's output (a task runner) would wait for the host
         psi.RedirectStandardOutput = true;
         psi.RedirectStandardError = true;
         psi.RedirectStandardInput = true;
-        using (Process? p = Process.Start(psi))
+        using Process? p = Process.Start(psi);
+        if (p == null)
         {
-            if (p == null)
-            {
-                why = "could not start " + self;
-                return;
-            }
-
-            p.StandardInput.Close();
-            p.StandardOutput.Close();
-            p.StandardError.Close();
+            why = "could not start " + exe;
+            return null;
         }
+
+        p.StandardInput.Close();
+        p.StandardOutput.Close();
+        p.StandardError.Close();
+        return p.Id;
     }
 
     public JsonDocument Get(string path) => JsonDocument.Parse(http.GetStringAsync(path).GetAwaiter().GetResult());

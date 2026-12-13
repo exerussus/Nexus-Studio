@@ -40,6 +40,10 @@ set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 set(SDL_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+# the core needs only video and events: sound, vibration, gamepads, sensors and the rest come with their modules
+foreach(sub AUDIO JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
+    set(SDL_${sub} OFF CACHE BOOL "" FORCE)
+endforeach()
 
 FetchContent_MakeAvailable(SDL3 sokol stb)
 if(ANDROID)
