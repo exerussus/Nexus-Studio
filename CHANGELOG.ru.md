@@ -3,6 +3,13 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.14.0] — 2026-12-13
+
+### Добавлено
+- `NexusStudio.AppCore.Views` (`src/AppCore.Views`): экраны приложения в дереве UI. `Assets/App/app.json` перечисляет страницы (первая — стартовая; `back`: `previous`, `none`, `page:<id>`), попапы и фрагменты (`in`, `host`); вёрстка находится по соглашению, `Assets/App/Pages|Popups|Fragments/<Type>/<id>.uxml`. `AppManifest.Parse` сообщает о проблемах с номерами строк. `AppViews` держит вью массивами по плотному слоту (`PageId`, `PopupId`, `FragmentId`), создаёт слои страниц, попапов и скринов, строит вёрстку при первом показе и держит скрытые вью свёрнутыми в дереве: `ShowPage`, `OpenPopup`, `CloseTopPopup`, `ShowFragment`, `HideFragment`, `Prewarm`. Хуки `OnInit`, `OnShow`, `OnHide` — указатели на функции; показ и скрытие вызывают их и у фрагментов. Переключение вью после первого построения не аллоцирует.
+- Хосты фрагментов в UXML: `NexusStudio.AppCore.Views.FragmentHost` с `host-id`; `RegisterHostType` принимает другое имя типа.
+- `UiTree.SetCollapsed`: display: none, заданный кодом, независимо от стилей.
+
 ## [0.13.0] — 2026-12-13
 
 ### Добавлено

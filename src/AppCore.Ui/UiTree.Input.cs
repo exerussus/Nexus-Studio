@@ -42,6 +42,11 @@ public sealed partial class UiTree
     public float[] FixedHeight = Array.Empty<float>();
     /// <summary>Hidden by code: laid out, but neither drawn nor picked (recycled list rows).</summary>
     public bool[] Hidden = Array.Empty<bool>();
+    /// <summary>
+    /// Collapsed by code: display: none whatever the styles say, so the subtree is neither laid out, drawn nor
+    /// picked, but keeps its elements and styles (screens that are not shown).
+    /// </summary>
+    public bool[] Collapsed = Array.Empty<bool>();
 
     // ---- input
     public UiInteract[] Interact = Array.Empty<UiInteract>();
@@ -123,6 +128,16 @@ public sealed partial class UiTree
         }
     }
 
+    public void SetCollapsed(int i, bool collapsed)
+    {
+        if (Collapsed[i] != collapsed)
+        {
+            Collapsed[i] = collapsed;
+            MarkStyleDirty(i, false);
+            Changed = true;
+        }
+    }
+
     public void SetOffset(int i, float x, float y)
     {
         if (OffsetX[i] == x && OffsetY[i] == y)
@@ -199,6 +214,7 @@ public sealed partial class UiTree
         OffsetX[i] = OffsetY[i] = 0;
         FixedWidth[i] = FixedHeight[i] = float.NaN;
         Hidden[i] = false;
+        Collapsed[i] = false;
         Interact[i] = UiInteract.None;
         DisabledSelf[i] = false;
         ControlOwner[i] = -1;
@@ -239,6 +255,7 @@ public sealed partial class UiTree
         Array.Resize(ref FixedWidth, capacity);
         Array.Resize(ref FixedHeight, capacity);
         Array.Resize(ref Hidden, capacity);
+        Array.Resize(ref Collapsed, capacity);
         Array.Resize(ref Interact, capacity);
         Array.Resize(ref DisabledSelf, capacity);
         Array.Resize(ref ControlOwner, capacity);

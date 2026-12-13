@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Screens of an app: pages, popups and fragments described by Assets/App/app.json, mounted into a UI tree. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.Views</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Views</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore.Ui/AppCore.Ui.csproj" />
+  </ItemGroup>
+</Project>

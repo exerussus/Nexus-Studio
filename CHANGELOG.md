@@ -3,6 +3,13 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.14.0] — 2026-12-13
+
+### Added
+- `NexusStudio.AppCore.Views` (`src/AppCore.Views`): the screens of an app in a UI tree. `Assets/App/app.json` lists pages (the first is the start page; `back`: `previous`, `none`, `page:<id>`), popups and fragments (`in`, `host`); layouts are found by convention, `Assets/App/Pages|Popups|Fragments/<Type>/<id>.uxml`. `AppManifest.Parse` reports problems with line numbers. `AppViews` keeps the views as arrays by dense slot (`PageId`, `PopupId`, `FragmentId`), creates the pages, popups and screens layers, builds a layout on first show and keeps hidden views collapsed in the tree: `ShowPage`, `OpenPopup`, `CloseTopPopup`, `ShowFragment`, `HideFragment`, `Prewarm`. Hooks `OnInit`, `OnShow`, `OnHide` are function pointers; showing and hiding fire them for fragments too. Switching views after the first build allocates nothing.
+- Fragment hosts in UXML: `NexusStudio.AppCore.Views.FragmentHost` with `host-id`; `RegisterHostType` takes another type name.
+- `UiTree.SetCollapsed`: display: none set by code, whatever the styles say.
+
 ## [0.13.0] — 2026-12-13
 
 ### Added

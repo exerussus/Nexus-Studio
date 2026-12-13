@@ -93,4 +93,4 @@ UiControls.ScrollToIndex(tree, list, 500);
 
 UXML: `<ui:ListView fixed-item-height="44" show-alternating-row-backgrounds="ContentOnly" selection-type="Single" />`. Rows have UI Toolkit's classes (`unity-collection-view__item`, `unity-list-view__item`, `--alternative-background`, `--selected`). A tap selects a row (`UiSelectionChanged`) and reports it (`UiItemClicked`, also for the selected one); the selection follows the index, not the recycled element. Rows of different heights are not supported yet.
 
-Two code-owned properties make this possible and are available to any element: `UiTree.SetFixedSize` (a size styles do not override, like an inline style) and `UiTree.SetHidden` (laid out, not drawn or picked).
+Two code-owned properties make this possible and are available to any element: `UiTree.SetFixedSize` (a size styles do not override, like an inline style) and `UiTree.SetHidden` (laid out, not drawn or picked). A third, `UiTree.SetCollapsed`, is display: none whatever the styles say: not laid out, drawn or picked, but the subtree keeps its elements and styles (screens that are not shown, see [app-views.md](app-views.md)).

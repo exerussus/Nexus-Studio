@@ -147,6 +147,11 @@ public static class UiStyle
             }
         }
 
+        if (t.Collapsed[i])
+        {
+            cs.Display = Display.None;
+        }
+
         UiTransitions.Intercept(t, i, ref cs);
         ComputedStyle.Change change = cs.Store(t, i);
         t.Styled[i] = true;
