@@ -36,7 +36,7 @@ cd ..
 dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm64
 ```
 
-Publishing produces `libmain.so` (NativeAOT; NativeAOT does not normally compile for another OS, the NDK provides the linker and system libraries for it) and then packs `artifacts/prototype/nexus-prototype.apk` with `tools/ApkBuild`: SDL's Java activity, `libSDL3.so`, `libmain.so` and the assets, signed with a local debug key (`%LOCALAPPDATA%\NexusStudio\debug.keystore`, created on first use). No Gradle is involved.
+Publishing produces `libmain.so` (NativeAOT; NativeAOT does not normally compile for another OS, the NDK provides the linker and system libraries for it) and then packs `artifacts/prototype/nexus-prototype.apk` with `tools/ApkBuild`: SDL's Java activity, `libSDL3.so`, `libmain.so` and the assets, signed with a local debug key (`%LOCALAPPDATA%\NexusStudio\debug.keystore`, created on first use). No Gradle is involved. The APK starts `nexusstudio.app.NxActivity` (`native/android/java`): SDL's activity with the accelerometer off, which SDL otherwise keeps on only to report device rotation.
 
 ## Measuring
 
@@ -46,7 +46,7 @@ The UI gallery (`samples/UiGallery`) builds the same way (`gallery.win`, `galler
 
 The gallery also takes `NX_SCROLL=y` (page scroll in layout units) and `NX_TYPE=text` (typed into a field) for scripted screenshots (`gallery.input`). Input and controls: [ui-input.md](ui-input.md).
 
-Preview mode shows one screen of another project instead of the gallery, to see and measure it on a device. Prepare a folder with the project's `Assets/` tree (UXML, USS, TSS, images) and a `preview.rsp` with the arguments of `nexus-uishot`, one per line (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `name=Assets/screen.uxml`; the first screen is shown, `NX_PREVIEW_SCREEN=name` picks another). On Windows start the gallery with `NX_PREVIEW=<folder>` (task `preview.measure` uses `artifacts/preview`); for Android publish with `-p:NxPreview=<folder>` (relative to `samples/UiGallery`), which packs `artifacts/uigallery/nexus-uigallery-preview.apk` (task `preview.android`).
+Preview mode shows one screen of another project instead of the gallery, to see and measure it on a device. Prepare a folder with the project's `Assets/` tree (UXML, USS, TSS, images) and a `preview.rsp` with the arguments of `nexus-uishot`, one per line (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `name=Assets/screen.uxml`; the first screen is shown, `NX_PREVIEW_SCREEN=name` picks another). With `--bench` the gallery runs a scripted measurement and logs one `NXBENCH` line per phase (60 frames per second, one frame per second, idle). On Windows start the gallery with `NX_PREVIEW=<folder>` (task `preview.measure` uses `artifacts/preview`); for Android publish with `-p:NxPreview=<folder>` (relative to `samples/UiGallery`), which packs `artifacts/uigallery/nexus-uigallery-preview.apk` (task `preview.android`).
 
 ## Fonts
 

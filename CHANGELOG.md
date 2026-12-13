@@ -3,6 +3,18 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.13.0] — 2026-12-13
+
+### Added
+- UI gallery preview mode takes `--bench` in `preview.rsp`: after a warm-up, three 10-second phases (60 frames per second, one frame per second, idle) each log a line `NXBENCH ...` with frame rate, UI stage and submit times, process CPU and allocations.
+- Android apps start the engine's activity `nexusstudio.app.NxActivity` (`native/android/java`), SDL's activity with the accelerometer kept off. SDL listened to it all the time (about 50 events a second) only to report device rotation; an idle app on a POCO C65 now takes 0.07% CPU instead of 1.5%.
+
+### Changed
+- A preview clears to black, as a UI Toolkit panel over a black camera does.
+
+### Fixed
+- App loop: a timer asked for in `OnUpdate` was lost when an earlier timer fired in the same iteration, and an on-demand app could sleep until the next event.
+
 ## [0.12.0] — 2026-12-13
 
 ### Added

@@ -13,7 +13,7 @@ namespace NexusStudio.UiGallery;
 /// It starts when a folder holds preview.rsp next to the project's Assets/ tree: on a desktop the folder named by
 /// NX_PREVIEW, on Android the APK assets (built with -p:NxPreview=folder). preview.rsp takes the arguments of
 /// nexus-uishot, one per line: --theme, --ref-width, --element, --layer, --safe-layer and
-/// name=Assets/screen.uxml; the first screen is shown (NX_PREVIEW_SCREEN=name picks another). Other options are ignored.
+/// name=Assets/screen.uxml, and --bench (see <see cref="Bench"/>); the first screen is shown (NX_PREVIEW_SCREEN=name picks another). Other options are ignored.
 /// </summary>
 internal sealed class Preview
 {
@@ -21,6 +21,8 @@ internal sealed class Preview
     public required string Screen;
     public string? Theme;
     public float ReferenceWidth;
+    /// <summary>--bench: the scripted measurement of <see cref="Bench"/>.</summary>
+    public bool Bench;
     public required UiElementRegistry Registry;
 
     /// <summary>The preview of a folder ("" = APK assets), or null when it has no preview.rsp.</summary>
@@ -36,6 +38,7 @@ internal sealed class Preview
         var registry = UiElementRegistry.CreateDefault();
         string? theme = null, screen = null;
         float refWidth = 0;
+        bool bench = false;
         var args = new List<string>();
         foreach (string line in Encoding.UTF8.GetString(rsp).Split('\n'))
         {
@@ -57,6 +60,7 @@ internal sealed class Preview
                 case "--element": registry.RegisterStandIn(Next()); break;
                 case "--layer": registry.Register(Next(), UiElementRegistry.Layer(false)); break;
                 case "--safe-layer": registry.Register(Next(), UiElementRegistry.Layer(true)); break;
+                case "--bench": bench = true; break;
                 case "--project" or "--size" or "--out": Next(); break;
                 default:
                     int eq = a.IndexOf('=');
@@ -75,7 +79,7 @@ internal sealed class Preview
             return null;
         }
 
-        return new Preview { Dir = dir, Screen = screen, Theme = theme, ReferenceWidth = refWidth, Registry = registry };
+        return new Preview { Dir = dir, Screen = screen, Theme = theme, ReferenceWidth = refWidth, Registry = registry, Bench = bench };
     }
 }
 

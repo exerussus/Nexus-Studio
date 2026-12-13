@@ -36,7 +36,7 @@ cd ..
 dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm64
 ```
 
-Публикация собирает `libmain.so` (NativeAOT; обычно он не компилирует под другую ОС, а NDK даёт для этого линкер и системные библиотеки) и затем упаковывает `artifacts/prototype/nexus-prototype.apk` через `tools/ApkBuild`: Java-активность SDL, `libSDL3.so`, `libmain.so` и ресурсы, подписанные локальным отладочным ключом (`%LOCALAPPDATA%\NexusStudio\debug.keystore`, создаётся при первой сборке). Gradle не участвует.
+Публикация собирает `libmain.so` (NativeAOT; обычно он не компилирует под другую ОС, а NDK даёт для этого линкер и системные библиотеки) и затем упаковывает `artifacts/prototype/nexus-prototype.apk` через `tools/ApkBuild`: Java-активность SDL, `libSDL3.so`, `libmain.so` и ресурсы, подписанные локальным отладочным ключом (`%LOCALAPPDATA%\NexusStudio\debug.keystore`, создаётся при первой сборке). Gradle не участвует. APK запускает `nexusstudio.app.NxActivity` (`native/android/java`) — активити SDL с выключенным акселерометром, который SDL иначе держит включённым только ради сообщений о повороте устройства.
 
 ## Замеры
 
@@ -46,7 +46,7 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 
 Галерея также понимает `NX_SCROLL=y` (прокрутка страницы в единицах раскладки) и `NX_TYPE=text` (текст, набранный в поле) для снимков по сценарию (`gallery.input`). Ввод и контролы: [ui-input.md](ui-input.md).
 
-Режим предпросмотра показывает вместо галереи один экран другого проекта, чтобы посмотреть и замерить его на устройстве. Подготовьте папку с деревом `Assets/` проекта (UXML, USS, TSS, картинки) и `preview.rsp` с аргументами `nexus-uishot`, по одному на строку (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `name=Assets/screen.uxml`; показывается первый экран, `NX_PREVIEW_SCREEN=name` выбирает другой). На Windows запустите галерею с `NX_PREVIEW=<папка>` (задача `preview.measure` берёт `artifacts/preview`); для Android публикуйте с `-p:NxPreview=<папка>` (относительно `samples/UiGallery`), получится `artifacts/uigallery/nexus-uigallery-preview.apk` (задача `preview.android`).
+Режим предпросмотра показывает вместо галереи один экран другого проекта, чтобы посмотреть и замерить его на устройстве. Подготовьте папку с деревом `Assets/` проекта (UXML, USS, TSS, картинки) и `preview.rsp` с аргументами `nexus-uishot`, по одному на строку (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `name=Assets/screen.uxml`; показывается первый экран, `NX_PREVIEW_SCREEN=name` выбирает другой). С `--bench` галерея проводит замер по сценарию и пишет в лог строку `NXBENCH` на каждую фазу (60 кадров в секунду, кадр в секунду, простой). На Windows запустите галерею с `NX_PREVIEW=<папка>` (задача `preview.measure` берёт `artifacts/preview`); для Android публикуйте с `-p:NxPreview=<папка>` (относительно `samples/UiGallery`), получится `artifacts/uigallery/nexus-uigallery-preview.apk` (задача `preview.android`).
 
 ## Шрифты
 

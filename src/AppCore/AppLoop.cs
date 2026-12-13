@@ -289,6 +289,13 @@ public static unsafe class AppLoop
             }
 
             now = Nx.Time();
+            // a due timer is taken before the updates, so wake-ups asked for now (caret blink, app timers) are kept
+            bool timerDue = !Suspended && now >= AppFrame.WakeTime - FramePlanner.Slack;
+            if (timerDue)
+            {
+                AppFrame.WakeTime = double.PositiveInfinity;
+            }
+
             for (int i = 0; i < surfaceCount; i++)
             {
                 surfaces[i].UpdateInput(now);
@@ -308,18 +315,23 @@ public static unsafe class AppLoop
 
                 float styleUs = (float)Stopwatch.GetElapsedTime(s0).TotalMicroseconds;
                 uiChanged = UiChanged();
-                FrameReason reasons = FramePlanner.Decide(p, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil, AppFrame.WakeTime, lastFrame);
+                FrameReason reasons = FramePlanner.Decide(p, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil,
+                    timerDue ? now : AppFrame.WakeTime, lastFrame);
                 if (reasons != FrameReason.None)
                 {
                     // consumed before drawing: the frame may ask for new ones (a timer, a request)
                     AppFrame.Pending = FrameReason.None;
-                    if ((reasons & FrameReason.Timer) != 0)
+                    if ((reasons & FrameReason.Timer) != 0 && now >= AppFrame.WakeTime - FramePlanner.Slack)
                     {
                         AppFrame.WakeTime = double.PositiveInfinity;
                     }
 
                     DrawFrame(ref app, reasons, time, clear, styleUs, ref st);
                     lastFrame = now;
+                }
+                else if (timerDue)
+                {
+                    AppFrame.WakeAt(now); // held back by the rate cap: the timer stays due
                 }
             }
 

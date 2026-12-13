@@ -69,10 +69,11 @@
   <Target Name="NxApk" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
     <PropertyGroup>
       <NxSdlJava>$(NxNativeDir)_deps/sdl3-src/android-project/app/src/main/java</NxSdlJava>
+      <NxEngineJava>$(MSBuildThisFileDirectory)../../native/android/java</NxEngineJava>
       <NxApkOut>$(MSBuildThisFileDirectory)../../artifacts/prototype/nexus-prototype.apk</NxApkOut>
       <NxApkTool>$(MSBuildThisFileDirectory)../../tools/ApkBuild/ApkBuild.csproj</NxApkTool>
     </PropertyGroup>
-    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(MSBuildThisFileDirectory)android/AndroidManifest.xml&quot; --java &quot;$(NxSdlJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)assets/font.rgba=assets/font.rgba&quot; --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
+    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(MSBuildThisFileDirectory)android/AndroidManifest.xml&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)assets/font.rgba=assets/font.rgba&quot; --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
   </Target>
 
   <Import Project="$(NxNativeDir)nx_link.props" Condition="'$(NxNativeRid)' != '' And Exists('$(NxNativeDir)nx_link.props')" />

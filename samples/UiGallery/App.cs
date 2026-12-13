@@ -142,6 +142,11 @@ internal struct GalleryApp : IApp
 
         font = f;
         preview = Preview.Load(Environment.GetEnvironmentVariable("NX_PREVIEW") ?? "");
+        if (preview?.Bench == true)
+        {
+            StatsOverlay.Enabled = false; // the overlay redraws every second
+        }
+
         string dir = preview?.Dir ?? "";
         string screen = preview?.Screen ?? "Assets/Ui/Gallery.uxml";
         var assets = new UiAssets(new NxAssetSource(dir));
@@ -209,7 +214,8 @@ internal struct GalleryApp : IApp
         double cpu0 = Environment.CpuUsage.TotalTime.TotalMilliseconds;
         double wall0 = Clock.Elapsed.TotalSeconds;
         var app = new GalleryApp();
-        AppLoop.Run(ref app, new Vector4(0.086f, 0.102f, 0.125f, 1));
+        // a preview clears to black, as a UI Toolkit panel over a black camera does
+        AppLoop.Run(ref app, preview != null ? new Vector4(0, 0, 0, 1) : new Vector4(0.086f, 0.102f, 0.125f, 1));
         if (maxFrames > 0 || seconds > 0)
         {
             long alloc = allocAfterWarmup < 0 ? -1 : GC.GetAllocatedBytesForCurrentThread() - allocAfterWarmup;
@@ -302,6 +308,11 @@ internal struct GalleryApp : IApp
             AppLoop.Quit();
         }
 
+        if (preview?.Bench == true)
+        {
+            Bench.Update(time.Now);
+        }
+
         foreach (ref readonly UiClick c in Events<UiClick>.Read(clicks))
         {
             if (preview == null && c.Tree == tree.TreeId && tree.IsAlive(c.Element))
@@ -340,6 +351,11 @@ internal struct GalleryApp : IApp
             {
                 ReasonCounts[b]++;
             }
+        }
+
+        if (preview?.Bench == true)
+        {
+            Bench.Frame();
         }
 
         frame.Draw(surface);

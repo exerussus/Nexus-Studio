@@ -80,12 +80,13 @@
     <Error Condition="'$(NxPreview)' != '' And !Exists('$(NxPreview)/preview.rsp')" Text="NxPreview: no preview.rsp in $(NxPreview)" />
     <PropertyGroup>
       <NxSdlJava>$(NxNativeDir)_deps/sdl3-src/android-project/app/src/main/java</NxSdlJava>
+      <NxEngineJava>$(MSBuildThisFileDirectory)../../native/android/java</NxEngineJava>
       <NxApkOut>$(MSBuildThisFileDirectory)../../artifacts/uigallery/nexus-uigallery.apk</NxApkOut>
       <NxApkOut Condition="'$(NxPreview)' != ''">$(MSBuildThisFileDirectory)../../artifacts/uigallery/nexus-uigallery-preview.apk</NxApkOut>
       <NxApkTool>$(MSBuildThisFileDirectory)../../tools/ApkBuild/ApkBuild.csproj</NxApkTool>
       <NxPreviewRsp Condition="'$(NxPreview)' != ''">--asset &quot;$([System.IO.Path]::GetFullPath('$(NxPreview)/preview.rsp'))=preview.rsp&quot;</NxPreviewRsp>
     </PropertyGroup>
-    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(MSBuildThisFileDirectory)android/AndroidManifest.xml&quot; --java &quot;$(NxSdlJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.rgba=assets/font.rgba&quot; @(NxGalleryAsset->'--asset &quot;%(FullPath)=Assets/Ui/%(Filename)%(Extension)&quot;', ' ') @(NxPreviewAsset->'--asset &quot;%(FullPath)=Assets/%(RecursiveDir)%(Filename)%(Extension)&quot;', ' ') $(NxPreviewRsp) --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
+    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(MSBuildThisFileDirectory)android/AndroidManifest.xml&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.rgba=assets/font.rgba&quot; @(NxGalleryAsset->'--asset &quot;%(FullPath)=Assets/Ui/%(Filename)%(Extension)&quot;', ' ') @(NxPreviewAsset->'--asset &quot;%(FullPath)=Assets/%(RecursiveDir)%(Filename)%(Extension)&quot;', ' ') $(NxPreviewRsp) --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
   </Target>
 
   <Import Project="$(NxNativeDir)nx_link.props" Condition="'$(NxNativeRid)' != '' And Exists('$(NxNativeDir)nx_link.props')" />
