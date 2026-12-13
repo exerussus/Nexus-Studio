@@ -163,6 +163,16 @@ NX_API double nx_time(void);
 NX_API uint32_t nx_texture_create(int32_t width, int32_t height, const void* rgba);
 /* Decodes PNG/JPEG/TGA/BMP bytes into a texture; width and height may be NULL. Returns a handle (0 = failure). */
 NX_API uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t* height);
+/* frees a texture; its id may be given to a later texture (0, the white pixel, stays) */
+NX_API void nx_texture_destroy(uint32_t id);
+/* textures alive, the white pixel included (for leak checks) */
+NX_API int32_t nx_texture_live(void);
+
+/* pointer: visible, hidden, or locked (hidden and kept in the window, relative motion); no-op on Android */
+#define NX_CURSOR_VISIBLE 0
+#define NX_CURSOR_HIDDEN 1
+#define NX_CURSOR_LOCKED 2
+NX_API void nx_cursor(int32_t mode);
 /* Vertices are 6 floats (position, normal), indices are 16-bit. Returns a handle (0 = failure). */
 NX_API uint32_t nx_mesh_create(const float* vertices, int32_t vertex_count, const uint16_t* indices, int32_t index_count);
 

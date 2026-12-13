@@ -1,11 +1,17 @@
-# A walk through the demo's screens, twice: the second round shows the cost once everything is built.
-wait 1
+# A walk through the demo's screens, twice (the second round shows the cost once everything is built), then a
+# restart in the same process. Screenshots go to artifacts/appdemo/.
+wait 0.5
 shot artifacts/appdemo/shot-login.bmp
 page world screen
 shot artifacts/appdemo/shot-world.bmp
 popup settings
 shot artifacts/appdemo/shot-settings.bmp
 back
+error Not enough gold: 50 needed.
+shot artifacts/appdemo/shot-error.bmp
+back
 page login screen
 repeat 2
+restart
+shot artifacts/appdemo/shot-restarted.bmp
 quit

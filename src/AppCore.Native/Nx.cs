@@ -51,6 +51,14 @@ public static class NxBackend
 }
 
 /// <summary>SDL key codes the engine reacts to.</summary>
+public static class NxCursor
+{
+    public const int Visible = 0;
+    public const int Hidden = 1;
+    /// <summary>Hidden and kept in the window; the mouse reports relative motion.</summary>
+    public const int Locked = 2;
+}
+
 public static class NxKey
 {
     public const int Backspace = 0x08;
@@ -203,6 +211,18 @@ public static unsafe partial class Nx
 
     [LibraryImport(Lib, EntryPoint = "nx_texture_load")]
     public static partial uint TextureLoad(void* data, nuint size, int* width, int* height);
+
+    /// <summary>Frees a texture; its id may be reused. 0 (the white pixel) stays.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_texture_destroy")]
+    public static partial void TextureDestroy(uint id);
+
+    /// <summary>Textures alive, the white pixel included (leak checks).</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_texture_live")]
+    public static partial int TextureLive();
+
+    /// <summary>Pointer mode: <see cref="NxCursor"/>. Does nothing on Android.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_cursor")]
+    public static partial void Cursor(int mode);
 
     [LibraryImport(Lib, EntryPoint = "nx_mesh_create")]
     public static partial uint MeshCreate(float* vertices, int vertexCount, ushort* indices, int indexCount);

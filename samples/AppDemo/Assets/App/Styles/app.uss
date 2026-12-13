@@ -154,3 +154,27 @@
     margin-top: 16px;
     background-color: var(--line);
 }
+
+.row {
+    flex-direction: row;
+}
+
+.row__item {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 6px;
+}
+
+.loading__bar {
+    width: 160px;
+    height: 4px;
+    margin-top: 12px;
+    border-radius: 2px;
+    background-color: var(--line);
+}
+
+.loading__progress {
+    height: 100%;
+    border-radius: 2px;
+    background-color: var(--accent);
+}

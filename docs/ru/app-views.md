@@ -8,13 +8,13 @@
 
 ```json
 {
-  "pages":     [ "login", { "id": "world_map", "back": "none" }, { "id": "shop", "back": "page:world_map" } ],
+  "pages":     [ "login", { "id": "world_map", "back": "none", "cursor": "lock" }, { "id": "shop", "back": "page:world_map" } ],
   "popups":    [ "settings" ],
   "fragments": [ { "id": "hud", "in": "page:world_map", "host": "hud-slot" } ]
 }
 ```
 
-- **pages** — по порядку; первая — стартовая. `back`: `previous` (по умолчанию: назад по истории), `none` (системная кнопка «назад» на этой странице ничего не делает), `page:<id>`.
+- **pages** — по порядку; первая — стартовая. `back`: `previous` (по умолчанию: назад по истории), `none` (системная кнопка «назад» на этой странице ничего не делает), `page:<id>`. `cursor`: `keep` (по умолчанию), `lock` (указатель скрыт и удержан в окне: игровое управление), `unlock` (видим и свободен: меню); применяется при показе страницы через `views.Platform` (задайте `surface.Input.Platform`); экран ошибки или критический экран освобождает указатель, пока поднят.
 - **popups** — id.
 - **fragments** — `in`: `page:<id>` или `popup:<id>`; `host`: `host-id` хоста фрагмента в вёрстке владельца. Без `host` берётся единственный хост владельца.
 
@@ -95,6 +95,14 @@ public void OnUpdate(in AppTime time)
 | `to-<id страницы>__navigation` | `SwitchToPage` |
 | `open-<id попапа>__navigation` | `OpenPopup` |
 | `to-back-page__navigation` | `Back()` |
+| `signal-button` | событие `AppSignal`: `Id` — имя элемента (интернированное), `View` — слот вью |
+
+`<v:SignalButton name="buy" text="Купить" />` (`xmlns:v="NexusStudio.AppCore.Views"`) — кнопка с сигнальным классом. Приложение читает сигналы:
+
+```csharp
+foreach (ref readonly AppSignal s in Events<AppSignal>.Read(signals))
+    if (s.Id == Signals.Buy) ...   // Signals генерируется: по id на каждую сигнальную кнопку в вёрстке
+```
 
 Классы находятся один раз, при постройке вёрстки. Клик выполняет действие ближайшего элемента с ним (кнопка, карточка, любой элемент). Контрол внутри такого элемента оставляет клик себе: клик идёт ближайшему кликабельному элементу. «Назад» на элементе, который не кнопка, — это **затемнение**: срабатывает только на клик по самому элементу, никогда — по панели внутри:
 
@@ -109,11 +117,56 @@ public void OnUpdate(in AppTime time)
 
 Действие выполняется в `Update`, после собственных обработчиков того же клика.
 
-## Экран загрузки
+## Скрины
 
-`Assets/App/Screens/Loading/loading.uxml` — экран загрузки, если файл есть; без него строится простой тёмный экран. Элемент с именем `status` (`Label`) показывает `SetLoadingStatus(text)`. `IsLoadingVisible` — поднят ли он.
+Три экрана поверх вью, снизу вверх: загрузка, ошибка, критический. Каждый — `Assets/App/Screens/Loading|Error|Critical/<вид>.uxml`, если он есть у приложения, иначе простой встроенный. Элементы находятся по имени; любого может не быть:
 
-## Сгенерированный код
+| Скрин | Имена | Вызовы |
+| --- | --- | --- |
+| загрузка | `status`, `progress` | `SetLoadingStatus(text)`, `SetLoadingProgress(0..1)` (`progress` занимает эту долю ширины родителя; меньше 0 — нет прогресса), `ShowLoadingScreen()`, `HideLoadingScreen()` |
+| ошибка | `message`, `close` | `ShowError(text)`, `HideError()`; «close» или «назад» убирает её и шлёт `AppScreenEvent(ErrorClosed)` |
+| критический | `title`, `message`, `details`, `reboot`, `quit` | `ShowCritical(message, details, canReboot, title)`, `HideCritical()`; «назад» ничего не делает; «reboot» и «quit» шлют `AppScreenEvent(Reboot / Quit)` — решает приложение |
+
+Скрин строится при первом показе и дальше держится свёрнутым. Пока поднят, ловит указатель. `IsLoadingVisible`, `IsErrorVisible`, `IsCriticalVisible` — какие подняты.
+
+## Загрузка приложения
+
+`AppBoot` выполняет шаги старта приложения под экраном загрузки, затем показывает стартовую страницу:
+
+```csharp
+static BootStepResult Connect(ref BootContext c)
+{
+    c.Status = "Подключение…";
+    c.Progress = ...;                       // 0..1, доля этого шага
+    return done ? BootStepResult.Done : BootStepResult.Running;
+}
+
+var boot = new AppBoot(views);
+boot.Add("Чтение настроек", &Settings);
+boot.Add("Подключение", &Connect);
+boot.Start();
+// на каждом обновлении:
+boot.Update(time.Now);
+AppFrame.WakeAt(boot.NextWake);
+```
+
+Шаг — указатель на функцию, опрашиваемый раз за обновление, пока не вернёт `Done` (без потоков и async: долгая работа делится самим шагом или идёт в другом месте и опрашивается). Первый шаг выполняется после того, как экран загрузки нарисован; экран показывает прогресс всей загрузки и статус шага (или его имя). `Failed` — или исключение — поднимает критический экран с `BootContext.Error` и `Details`.
+
+## Перезапуск
+
+`AppRestart.Request(reason, message)` просит приложение начать заново с самого начала в том же процессе; из любого потока, запросы сливаются (побеждает первая причина). Приложение забирает его в начале обновления и пересобирает себя:
+
+```csharp
+if (AppRestart.TryTake(out RestartInfo info))
+{
+    Teardown();   // в обратном порядке: свои системы, читатели, AppLoop.RemoveSurface, AppImages.Dispose, views.Dispose; AppFrame.ResetTimers()
+    Setup();      // как при первом старте, включая загрузку
+}
+```
+
+Переживают перезапуск только `AppCarryOver<T>` (одно значение на выбор приложения: задаётся до разборки, забирается после) и `AppRestart.Last`. Забытое при разборке видно в проверке утечек: `EventReaders.Total`, `Nx.TextureLive()` и `AppLoop.SurfaceCount` должны вернуться к значениям первого старта (демо приложения пишет это после каждого перезапуска). `Views.Connect` сбрасывает сгенерированные элементы `E` всех вью.
+
+## Сгенерированный код и поставляемый UI
 
 `nexus-ui gen <project> <out.cs> [namespace]` читает `Assets/App/app.json` и вёрстку и пишет код вью. Проект получает его на каждой сборке, импортировав файл целей:
 
@@ -143,6 +196,10 @@ public static partial class WorldPage
     static partial void OnShow(AppViews views) => views.Tree.SetText(E.Greeting, "Привет");
 }
 ```
+
+`Signals` содержит id каждой сигнальной кнопки, найденной в вёрстке вью и скринов.
+
+`nexus-ui pack-app <project> <out.uipack>` компилирует UI, который поставляет приложение, — вёрстку его вью и скринов, всё, что она использует, и темы проекта (`.tss`) — в один пакет; цель `NxPackAppUi` того же файла запускает его (в `obj/`). Приложение, которое публикует пакет как `app.uipack`, грузит его через `AppFiles.LoadUi(dir, out bytes)`: в рантайме ничего не разбирается. Без файла `LoadUi` читает текст (разработка, горячая перезагрузка).
 
 Генератор останавливает сборку, если имя дважды встречается в одном вью, два имени дают одно поле, вёрстки нет или она не компилируется.
 

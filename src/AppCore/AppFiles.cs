@@ -25,6 +25,28 @@ public static class AppFiles
         return File.Exists(full) ? File.ReadAllBytes(full) : null;
     }
 
+    /// <summary>The compiled UI of an app, built at publish by <c>nexus-ui pack-app</c>.</summary>
+    public const string UiPackPath = "app.uipack";
+
+    /// <summary>
+    /// The app's UI assets: from <see cref="UiPackPath"/> when the app ships one (nothing is parsed at run time),
+    /// otherwise compiled from the text files on first use. <paramref name="packBytes"/> tells the pack's size (0 = text).
+    /// </summary>
+    public static UiAssets LoadUi(string dir, out int packBytes)
+    {
+        byte[]? pack = Read(dir, UiPackPath);
+        packBytes = pack?.Length ?? 0;
+        if (pack == null)
+        {
+            return new UiAssets(new AppAssetSource(dir));
+        }
+
+        var assets = new UiAssets();
+        using var stream = new MemoryStream(pack, false);
+        UiPack.Read(stream, assets);
+        return assets;
+    }
+
     public static string? ReadText(string dir, string path)
     {
         byte[]? bytes = Read(dir, path);
@@ -65,9 +87,23 @@ public sealed class AppAssetSource(string dir = "") : IUiAssetSource
 }
 
 /// <summary>Background images by project path: loaded and uploaded on first use, then cached (a missing one is logged once).</summary>
-public sealed unsafe class AppImages(string dir = "") : IUiImages
+public sealed unsafe class AppImages(string dir = "") : IUiImages, IDisposable
 {
     private readonly Dictionary<int, UiImage> cache = new();
+
+    /// <summary>Frees the textures (an app restarting or closing a screen set).</summary>
+    public void Dispose()
+    {
+        foreach (UiImage image in cache.Values)
+        {
+            if (image.Texture != 0)
+            {
+                Nx.TextureDestroy(image.Texture);
+            }
+        }
+
+        cache.Clear();
+    }
 
     public bool TryGet(int path, out UiImage image)
     {

@@ -30,15 +30,22 @@ public sealed partial class AppViews
             }
         }
 
-        if (loadingRoot >= 0 && (path == LoadingLayoutPath || (Assets.LoadUxml(LoadingLayoutPath, optional: true) is { } loading && Assets.Uses(loading, path))))
+        for (int k = 0; k < ScreenCount; k++)
         {
-            bool up = IsLoadingVisible;
-            Tree.Destroy(loadingRoot);
-            loadingRoot = loadingStatus = -1;
-            loadingBuilt = false;
+            string layout = ScreenLayoutPath((AppScreen)k);
+            if (screenRoot[k] < 0 || (path != layout && !(Assets.LoadUxml(layout, optional: true) is { } doc && Assets.Uses(doc, path))))
+            {
+                continue;
+            }
+
+            bool up = !Tree.Collapsed[screenRoot[k]];
+            Tree.Destroy(screenRoot[k]);
+            screenRoot[k] = -1;
+            screenBuilt[k] = false;
+            Build((AppScreen)k);
             if (up)
             {
-                ShowLoading();
+                Tree.SetCollapsed(screenRoot[k], false);
             }
 
             rebuilt++;

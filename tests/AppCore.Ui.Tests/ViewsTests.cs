@@ -9,7 +9,7 @@ internal static unsafe class ViewsTests
     private const string Manifest = """
         {
           // the first page is the start page
-          "pages": [ "login", { "id": "world_map", "back": "none" }, { "id": "shop", "back": "page:world_map" } ],
+          "pages": [ "login", { "id": "world_map", "back": "none", "cursor": "lock" }, { "id": "shop", "back": "page:world_map", "cursor": "unlock" } ],
           "popups": [ "settings", "confirm" ],
           "fragments": [ { "id": "hud", "in": "page:world_map", "host": "hud-slot" }, { "id": "news", "in": "page:login" } ]
         }
@@ -42,9 +42,11 @@ internal static unsafe class ViewsTests
             </ui:UXML>
             """)
         .Add("Assets/App/Pages/Shop/shop.uxml", """
-            <ui:UXML xmlns:ui="UnityEngine.UIElements">
+            <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:v="NexusStudio.AppCore.Views">
                 <ui:VisualElement name="card" class="open-settings__navigation"><ui:Label name="caption" text="Shop" /></ui:VisualElement>
                 <ui:Button name="back" class="to-back-page__navigation" />
+                <v:SignalButton name="buy" text="Buy" />
+                <ui:VisualElement name="gift" class="signal-button" />
             </ui:UXML>
             """)
         .Add("Assets/App/Popups/Settings/settings.uxml", """
@@ -536,6 +538,233 @@ internal static unsafe class ViewsTests
                 {
                 }
             }
+        });
+    }
+
+    private sealed class CursorLog : IUiPlatform
+    {
+        public readonly System.Collections.Generic.List<UiCursor> Modes = new();
+
+        public void SetTextInput(bool active, float x, float y, float width, float height)
+        {
+        }
+
+        public string? GetClipboard() => null;
+
+        public void SetClipboard(ReadOnlySpan<char> text)
+        {
+        }
+
+        public void SetCursor(UiCursor mode) => Modes.Add(mode);
+    }
+
+    private static int step1Calls;
+
+    private static BootStepResult Step1(ref BootContext c)
+    {
+        step1Calls++;
+        c.Progress = c.Call == 0 ? 0.5f : 1;
+        return c.Call == 0 ? BootStepResult.Running : BootStepResult.Done;
+    }
+
+    private static BootStepResult Step2(ref BootContext c) => BootStepResult.Done;
+
+    private static BootStepResult Fails(ref BootContext c)
+    {
+        c.Error = "no server";
+        c.Details = "timeout";
+        return BootStepResult.Failed;
+    }
+
+    private static BootStepResult Throws(ref BootContext c) => throw new InvalidOperationException("broken step");
+
+    private struct Carried
+    {
+        public int Gold;
+    }
+
+    public static unsafe void RegisterScreens()
+    {
+        Program.Add("views: error and critical screens — built-in, events, «back», order", () =>
+        {
+            (UiTree t, int root, AppViews v) = Build();
+            EventReader screens = Events<AppScreenEvent>.Subscribe();
+            try
+            {
+                v.Start();
+                Assert.True(v.ShowError("Not enough gold") && v.IsErrorVisible, "error up");
+                Frame(t, root);
+                int message = t.FindByName(t.LastChild[v.ScreensLayer], "message");
+                Assert.True(t.Text[message] == "Not enough gold", "message text");
+                Assert.True(v.Back(systemKey: true) && !v.IsErrorVisible, "«back» closes it");
+                int closed = 0;
+                foreach (ref readonly AppScreenEvent e in Events<AppScreenEvent>.Read(screens))
+                {
+                    closed += e.Action == AppScreenAction.ErrorClosed ? 1 : 0;
+                }
+
+                Assert.True(closed == 1, "ErrorClosed sent: " + closed);
+
+                v.ShowError("again");
+                int close = t.FindByName(v.ScreensLayer, "close");
+                Click(t, close);
+                v.Update(0);
+                Assert.True(!v.IsErrorVisible, "\"close\" closes it");
+
+                Assert.True(v.ShowCritical("Lost", "stack", canReboot: false) && v.IsCriticalVisible, "critical up");
+                int reboot = t.FindByName(v.ScreensLayer, "reboot"), quit = t.FindByName(v.ScreensLayer, "quit");
+                Assert.True(t.Collapsed[reboot] && !t.Collapsed[quit], "no reboot when it cannot reboot");
+                Assert.True(v.Back(systemKey: true) && v.IsCriticalVisible, "«back» does nothing past it");
+                v.ShowLoadingScreen();
+                v.ShowError("under");
+                int loading = -1, error = -1, critical = -1, k = 0;
+                for (int c = t.FirstChild[v.ScreensLayer]; c >= 0; c = t.NextSibling[c], k++)
+                {
+                    string name = UiNames.Get(t.ElementName[c]);
+                    if (name == "loading") loading = k;
+                    if (name == "error") error = k;
+                    if (name == "critical") critical = k;
+                }
+
+                Assert.True(loading < error && error < critical, "loading < error < critical whatever the order built: " + loading + " " + error + " " + critical);
+                foreach (ref readonly AppScreenEvent e in Events<AppScreenEvent>.Read(screens))
+                {
+                }
+
+                Click(t, quit);
+                v.Update(0);
+                AppScreenAction last = AppScreenAction.ErrorClosed;
+                foreach (ref readonly AppScreenEvent e in Events<AppScreenEvent>.Read(screens))
+                {
+                    last = e.Action;
+                }
+
+                Assert.True(last == AppScreenAction.Quit, "quit sent");
+                v.HideCritical();
+                Assert.True(!v.IsCriticalVisible && v.Problems.Count == 0, "down; problems: " + string.Join("; ", v.Problems));
+            }
+            finally
+            {
+                Events<AppScreenEvent>.Unsubscribe(ref screens);
+            }
+        });
+
+        Program.Add("views: signal buttons and the class send AppSignal with the name and the view", () =>
+        {
+            (UiTree t, int root, AppViews v) = Build();
+            EventReader signals = Events<AppSignal>.Subscribe();
+            try
+            {
+                v.TryFindPage("shop", out PageId shop);
+                v.Start();
+                v.SwitchToPage(shop);
+                Click(t, Named(v, shop.Slot, "buy"));
+                Click(t, Named(v, shop.Slot, "gift"));
+                v.Update(0);
+                int buy = 0, gift = 0;
+                foreach (ref readonly AppSignal s in Events<AppSignal>.Read(signals))
+                {
+                    Assert.True(s.View == shop.Slot, "the view is known");
+                    buy += s.Id == UiNames.Intern("buy") ? 1 : 0;
+                    gift += s.Id == UiNames.Intern("gift") ? 1 : 0;
+                }
+
+                Assert.True(buy == 1 && gift == 1, "both: " + buy + " " + gift);
+                Assert.True((t.Interact[Named(v, shop.Slot, "gift")] & UiInteract.Clickable) != 0, "a signal element is clickable");
+            }
+            finally
+            {
+                Events<AppSignal>.Unsubscribe(ref signals);
+            }
+        });
+
+        Program.Add("views: a page's cursor setting goes to the platform; screens free the pointer", () =>
+        {
+            (UiTree t, int root, AppViews v) = Build();
+            var log = new CursorLog();
+            v.Platform = log;
+            v.TryFindPage("world_map", out PageId world);
+            v.TryFindPage("shop", out PageId shop);
+            v.Start();
+            Assert.True(log.Modes.Count == 0, "keep: nothing");
+            v.SwitchToPage(world);
+            Assert.True(log.Modes.Count == 1 && log.Modes[0] == UiCursor.Locked, "lock");
+            v.ShowError("x");
+            Assert.True(log.Modes[^1] == UiCursor.Visible, "free for the error screen");
+            v.HideError();
+            Assert.True(log.Modes[^1] == UiCursor.Locked, "locked again");
+            v.SwitchToPage(shop);
+            Assert.True(log.Modes[^1] == UiCursor.Visible, "unlock");
+            AppManifest bad = AppManifest.Parse("""{ "pages": [ { "id": "a", "cursor": "grab" } ] }""");
+            Assert.True(bad.Problems.Count == 1, "a wrong value is reported");
+        });
+
+        Program.Add("views: boot — steps polled under the loading screen, progress, then the start page", () =>
+        {
+            (UiTree t, int root, AppViews v) = Build();
+            var boot = new AppBoot(v);
+            step1Calls = 0;
+            boot.Add("one", &Step1);
+            boot.Add("two", &Step2);
+            boot.Start();
+            Assert.True(v.IsLoadingVisible && boot.State == BootState.Running, "screen up");
+            boot.Update(0.1);
+            Assert.True(step1Calls == 0, "nothing before the screen was drawn");
+            Frame(t, root);
+            boot.Update(0.2);
+            Assert.True(step1Calls == 1 && Math.Abs(boot.Progress - 0.25f) < 1e-4, "half of step one = a quarter: " + boot.Progress);
+            Assert.True(boot.NextWake == 0.2, "wake at once while booting");
+            boot.Update(0.3);
+            boot.Update(0.4);
+            Assert.True(boot.State == BootState.Ready && !v.IsLoadingVisible && v.CurrentPage == v.StartPage, "ready, start page shown");
+            Assert.True(double.IsPositiveInfinity(boot.NextWake), "no more wakes");
+
+            (t, root, v) = Build();
+            boot = new AppBoot(v);
+            boot.Add("connect", &Fails);
+            boot.Start();
+            Frame(t, root);
+            boot.Update(0);
+            Assert.True(boot.State == BootState.Failed && v.IsCriticalVisible && !v.IsLoadingVisible, "failure: critical screen");
+            Assert.True(t.Text[t.FindByName(v.ScreensLayer, "message")] == "no server" && boot.ErrorDetails == "timeout", "its message");
+
+            (t, root, v) = Build();
+            boot = new AppBoot(v);
+            boot.Add("throws", &Throws);
+            boot.Start();
+            Frame(t, root);
+            boot.Update(0);
+            Assert.True(boot.State == BootState.Failed && boot.Error == "broken step" && boot.ErrorDetails!.Contains("InvalidOperationException"), "an exception is a failure");
+        });
+
+        Program.Add("restart: requests merge, the first reason wins; a carried value lives one restart", () =>
+        {
+            AppRestart.Request(RestartReason.Server, "maintenance");
+            AppRestart.Request(RestartReason.User);
+            Assert.True(AppRestart.IsRequested, "requested");
+            AppCarryOver<Carried>.Set(new Carried { Gold = 70 });
+            Assert.True(AppRestart.TryTake(out RestartInfo info) && info.Reason == RestartReason.Server && info.Message == "maintenance", "first reason");
+            Assert.True(!AppRestart.TryTake(out _) && AppRestart.Last.Count == info.Count, "taken once");
+            Assert.True(AppCarryOver<Carried>.TryTake(out Carried c) && c.Gold == 70, "carried over");
+            Assert.True(!AppCarryOver<Carried>.TryTake(out _), "taken once");
+            AppCarryOver<Carried>.Set(new Carried { Gold = 1 });
+            AppRestart.Request(RestartReason.User);
+            AppRestart.TryTake(out _);
+            AppRestart.Request(RestartReason.User);
+            AppRestart.TryTake(out _);
+            Assert.True(!AppCarryOver<Carried>.TryTake(out _), "gone after the next restart");
+        });
+
+        Program.Add("views: a table disposed gives back its event reader", () =>
+        {
+            last?.Dispose();
+            last = null;
+            int before = EventReaders.Total;
+            (UiTree t, int root, AppViews v) = Build();
+            Assert.True(EventReaders.Total == before + 1, "one reader");
+            v.Dispose();
+            last = null;
+            Assert.True(EventReaders.Total == before, "back to " + before + ": " + EventReaders.Total);
         });
     }
 }

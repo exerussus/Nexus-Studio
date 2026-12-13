@@ -71,7 +71,7 @@ The native core reports the insets covered by a notch, rounded corners and syste
 
 ## Platform
 
-`IUiPlatform` is what the input needs from the system: start or stop text input with the caret box (the on-screen keyboard and the IME candidate window follow it) and the clipboard. `UiSurface` connects it to the native core.
+`IUiPlatform` is what the input needs from the system: start or stop text input with the caret box (the on-screen keyboard and the IME candidate window follow it), the clipboard, and the mouse pointer (`SetCursor`: visible, hidden, locked — hidden, kept in the window, relative motion; nothing on Android). `UiSurface` connects it to the native core.
 
 ## Virtualization
 

@@ -26,6 +26,7 @@ internal static class Program
         ViewsTests.RegisterNavigation();
         ViewsTests.RegisterReload();
         ViewsTests.RegisterWatcher();
+        ViewsTests.RegisterScreens();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)

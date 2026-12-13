@@ -27,6 +27,12 @@ public readonly struct EventReader
 /// nobody reads. Writing and reading allocate nothing once the ring has grown to the working size.
 /// Main-thread API; other threads use <see cref="Post"/>.
 /// </summary>
+/// <summary>Readers subscribed to all event types together: a leak check (a restart must come back to the same count).</summary>
+public static class EventReaders
+{
+    public static int Total { get; internal set; }
+}
+
 public static class Events<T> where T : unmanaged
 {
     private static T[] ring = new T[64];
@@ -66,6 +72,7 @@ public static class Events<T> where T : unmanaged
         cursor[slot] = head;
         generation[slot] = Math.Max(1, generation[slot] + 1);
         readers++;
+        EventReaders.Total++;
         return new EventReader(slot, generation[slot]);
     }
 
@@ -76,6 +83,7 @@ public static class Events<T> where T : unmanaged
             used[reader.Slot] = false;
             generation[reader.Slot]++;
             readers--;
+            EventReaders.Total--;
         }
 
         reader = default;

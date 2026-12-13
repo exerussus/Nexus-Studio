@@ -3,6 +3,24 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.16.0] — 2026-12-13
+
+### Добавлено
+- Поставляемый UI из пакета: `nexus-ui pack-app` компилирует то, что используют вью и скрины приложения, и темы проекта в один пакет; цель `NxPackAppUi` (`AppViews.targets`) собирает его; `AppFiles.LoadUi` грузит `app.uipack`, если он есть у приложения, — в рантайме ничего не разбирается. Демо приложения публикует его вместо текста (`-p:NxAppPack=false` — текст).
+- Экраны ошибки и критический: `ShowError`/`HideError`, `ShowCritical`/`HideCritical`, вёрстка `Assets/App/Screens/Error|Critical/*.uxml` или встроенная, имена `message`, `close`, `title`, `details`, `reboot`, `quit`; `AppScreenEvent` (`ErrorClosed`, `Reboot`, `Quit`). «Назад» закрывает ошибку и ничего не делает за критическим. Экран загрузки получил `progress` (`SetLoadingProgress`), `ShowLoadingScreen`, `HideLoadingScreen`; скрины держат порядок (загрузка < ошибка < критический).
+- `AppBoot`: шаги старта приложения (указатели на функции, опрашиваемые раз за обновление) под экраном загрузки, с прогрессом и статусом; упавший или бросивший шаг поднимает критический экран; в конце показывается стартовая страница.
+- Перезапуск в том же процессе: `AppRestart.Request`/`TryTake` (из любого потока, запросы сливаются), `RestartReason`, `AppRestart.Last`, `AppCarryOver<T>` для одного переносимого значения. Для разборки: `AppLoop.RemoveSurface`, `AppFrame.ResetTimers`, `AppImages.Dispose`; для проверки утечек: `EventReaders.Total`, `Nx.TextureLive()`, `AppLoop.SurfaceCount`.
+- Нативное ядро: `nx_texture_destroy` (слоты переиспользуются), `nx_texture_live`, `nx_cursor` (виден, скрыт, захвачен; на Android ничего).
+- Курсор страницы: `"cursor": "keep|lock|unlock"` в `app.json`, применяется через `AppViews.Platform` (`IUiPlatform.SetCursor`); экраны ошибки и критический освобождают указатель.
+- Сигналы: класс `signal-button` и элемент `SignalButton` шлют `AppSignal` (имя элемента, его вью); генератор пишет `Signals` с id каждой сигнальной кнопки вёрстки.
+- Демо приложения: загрузка, сигнальные кнопки, экран ошибки, перезапуск с проверкой утечек, шаги сценария `error` и `restart`, задача `appdemo.critical`.
+
+### Изменено
+- `Views.Connect` (сгенерированный) сбрасывает элементы `E` всех вью — для таблицы, построенной заново.
+
+### Исправлено
+- `src/AppCore.Views/build/AppViews.targets` не попал в репозиторий в 0.15.x: `.gitignore` скрывал любые папки `build/`, а не только вывод нативной сборки в корне.
+
 ## [0.15.1] — 2026-12-13
 
 ### Исправлено

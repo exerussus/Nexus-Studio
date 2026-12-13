@@ -106,6 +106,14 @@ public static class AppFrame
     /// <summary>Wakes the loop at a time (seconds since start) and draws a frame then; the earliest call wins.</summary>
     public static void WakeAt(double time) => WakeTime = Math.Min(WakeTime, time);
 
+    /// <summary>Forgets timers and animations asked for so far (an app restarting); the next frame is drawn at once.</summary>
+    public static void ResetTimers()
+    {
+        WakeTime = double.PositiveInfinity;
+        AnimateUntil = 0;
+        Pending |= FrameReason.Request;
+    }
+
     /// <summary>Wakes the loop from any thread (a download finished, a message arrived).</summary>
     public static void WakeFromAnyThread() => Nx.Wake();
 
@@ -159,6 +167,23 @@ public static unsafe class AppLoop
         surfaces[surfaceCount++] = s;
         s.SetViewport(Info.Width, Info.Height, DisplayScale);
     }
+
+    /// <summary>Takes a surface out of the loop (an app restarting builds a new one).</summary>
+    public static void RemoveSurface(UiSurface s)
+    {
+        int i = Array.IndexOf(surfaces, s, 0, surfaceCount);
+        if (i < 0)
+        {
+            return;
+        }
+
+        surfaceCount--;
+        Array.Copy(surfaces, i + 1, surfaces, i, surfaceCount - i);
+        surfaces[surfaceCount] = null!;
+        AppFrame.Pending |= FrameReason.Request;
+    }
+
+    public static int SurfaceCount => surfaceCount;
 
     /// <summary>Framebuffer pixels per layout unit the display asks for.</summary>
     public static float DisplayScale => Info.UiScale > 0 ? Info.UiScale : 1;
@@ -592,6 +617,8 @@ internal sealed unsafe class NxUiPlatform : IUiPlatform
         lastH = height;
         Nx.TextInput(1, x * s, y * s, width * s, height * s);
     }
+
+    public void SetCursor(UiCursor mode) => Nx.Cursor((int)mode);
 
     public string? GetClipboard()
     {

@@ -447,7 +447,7 @@
       ]
     },
     "appdemo.tour": {
-      "summary": "Run the Windows app demo through samples/AppDemo/flows/tour.txt: NXAPP lines per step and screenshots artifacts/appdemo/shot-*.bmp (quits after 40 s at most)",
+      "summary": "Run the Windows app demo through samples/AppDemo/flows/tour.txt (screens, error screen, a restart): NXAPP lines per step and screenshots artifacts/appdemo/shot-*.bmp (quits after 40 s at most)",
       "program": "artifacts/appdemo/win-x64/appdemo.exe",
       "args": [],
       "env": {
@@ -534,6 +534,17 @@
       "env": {
         "NX_APP": "artifacts/appgate",
         "NX_SECONDS": "25"
+      },
+      "timeout": 60
+    },
+    "appdemo.critical": {
+      "summary": "Run the Windows app demo with a failing boot (NX_BOOT_FAIL=1): the critical screen, screenshot artifacts/appdemo/shot-critical.bmp",
+      "program": "artifacts/appdemo/win-x64/appdemo.exe",
+      "args": [],
+      "env": {
+        "NX_BOOT_FAIL": "1",
+        "NX_FLOW": "samples/AppDemo/flows/critical.txt",
+        "NX_SECONDS": "20"
       },
       "timeout": 60
     }

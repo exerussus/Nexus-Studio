@@ -11,7 +11,7 @@ namespace NexusStudio.AppCore.Views;
 /// derived: the order of pages (the first is the start page), what «back» does, and where fragments are shown.
 /// <code>
 /// {
-///   "pages":     [ "login", { "id": "world", "back": "none" }, { "id": "shop", "back": "page:world" } ],
+///   "pages":     [ "login", { "id": "world", "back": "none", "cursor": "lock" }, { "id": "shop", "back": "page:world" } ],
 ///   "popups":    [ "settings" ],
 ///   "fragments": [ { "id": "hud", "in": "page:world", "host": "hud-slot" } ]
 /// }
@@ -29,6 +29,7 @@ public sealed class AppManifest
         public PageBack Back;
         /// <summary>Page id for <see cref="PageBack.ToPage"/>.</summary>
         public string? BackTarget;
+        public PageCursor Cursor;
         public ViewKind OwnerKind;
         /// <summary>Id of the page or popup a fragment is shown in.</summary>
         public string? Owner;
@@ -175,6 +176,16 @@ public sealed class AppManifest
                         break;
                     case "back" when kind == ViewKind.Page && value != null:
                         ReadBack(e, value, bytes, r.TokenStartIndex);
+                        break;
+                    case "cursor" when kind == ViewKind.Page && value != null:
+                        switch (value)
+                        {
+                            case "keep": e.Cursor = PageCursor.Keep; break;
+                            case "lock": e.Cursor = PageCursor.Lock; break;
+                            case "unlock": e.Cursor = PageCursor.Unlock; break;
+                            default: Problem(bytes, r.TokenStartIndex, "cursor is \"keep\", \"lock\" or \"unlock\", not \"" + value + "\""); break;
+                        }
+
                         break;
                     case "in" when kind == ViewKind.Fragment && value != null:
                         ReadOwner(e, value, bytes, r.TokenStartIndex);

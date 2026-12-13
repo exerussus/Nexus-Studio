@@ -52,6 +52,8 @@ public sealed unsafe partial class AppViews : IDisposable
     public readonly PageBack[] BackAction;
     /// <summary>Page slot for <see cref="PageBack.ToPage"/>, -1 = none.</summary>
     public readonly int[] BackTarget;
+    /// <summary>Pages: what the page does with the mouse pointer when shown (applied through <see cref="Platform"/>).</summary>
+    public readonly PageCursor[] Cursor;
 
     // ---- fragments (by slot; only fragment slots are used)
     /// <summary>Slot of the page or popup a fragment is shown in.</summary>
@@ -117,6 +119,7 @@ public sealed unsafe partial class AppViews : IDisposable
         Hooks = new ViewHooks[Count];
         BackAction = new PageBack[Count];
         BackTarget = new int[Count];
+        Cursor = new PageCursor[Count];
         Owner = new int[Count];
         HostName = new int[Count];
         Host = new int[Count];
@@ -135,6 +138,7 @@ public sealed unsafe partial class AppViews : IDisposable
         {
             AppManifest.Entry e = entries[s];
             BackAction[s] = e.Back;
+            Cursor[s] = e.Cursor;
             if (e.Back == PageBack.ToPage && e.BackTarget != null && slotById.TryGetValue(e.BackTarget, out int target) && Kind[target] == ViewKind.Page)
             {
                 BackTarget[s] = target;
@@ -155,7 +159,19 @@ public sealed unsafe partial class AppViews : IDisposable
         ScreensLayer = Layer("nexus-screens-layer");
         BuildActions();
         clicks = Events<UiClick>.Subscribe();
+
+        // <v:SignalButton name="buy" text="Buy" /> = a button with the signal class
+        if (Registry.TryGet(UiNames.Intern("Button"), out UiElementFactory button))
+        {
+            Registry.Register(SignalButtonType, (UiTree t, in UxmlElementInfo info, out int element, out int content) =>
+            {
+                button(t, info, out element, out content);
+                t.AddClass(element, SignalClass);
+            });
+        }
     }
+
+    public const string SignalButtonType = "NexusStudio.AppCore.Views.SignalButton";
 
     /// <summary>Stops reading clicks (the tree and its elements stay).</summary>
     public void Dispose() => Events<UiClick>.Unsubscribe(ref clicks);

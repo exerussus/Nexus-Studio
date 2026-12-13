@@ -16,7 +16,9 @@ namespace NexusStudio.AppDemo;
 /// wait 2                    pause, seconds
 /// page world [screen]       switch the page (under the loading screen with "screen")
 /// popup settings            open a popup
-/// back                      «back», as a layout button does
+/// back                      «back», as a layout button does (closes an error screen first)
+/// error some text           the error screen with this message
+/// restart                   restart the app in the same process (the step ends when the boot is over)
 /// repeat 3                  run the steps above this line again, 3 times in all
 /// shot file.bmp             save the next frame (desktop)
 /// dump                      log the elements of the views on screen with their boxes
@@ -25,7 +27,7 @@ namespace NexusStudio.AppDemo;
 /// Each step logs one line "NXAPP ...": how long the longest update took (where views are built and switched;
 /// the step's own call counts too: a popup is built in it),
 /// the frames drawn, the UI stage times of the last frame, and the bytes allocated during the step. A step waits
-/// for the loading screen to go down before the next one starts.
+/// for the loading screen to go down (and the boot to end) before the next one starts.
 /// </summary>
 internal sealed class Flow
 {
@@ -75,18 +77,20 @@ internal sealed class Flow
     }
 
     /// <summary>Runs the next step when the previous one is over; returns when to wake for it.</summary>
-    public double Update(double now, AppViews views)
+    /// <param name="busy">The app is booting or restarting: a step waits for it to end.</param>
+    public double Update(double now, AppViews views, bool busy)
     {
-        if (measuring && !views.IsChangingPage && now >= resumeAt)
+        busy |= views.IsChangingPage;
+        if (measuring && !busy && now >= resumeAt)
         {
             End(now);
         }
 
-        if (measuring || now < resumeAt || next >= steps.Count)
+        if (measuring || busy || now < resumeAt || next >= steps.Count)
         {
-            if (measuring)
+            if (measuring || busy)
             {
-                return views.IsChangingPage ? double.PositiveInfinity : resumeAt;
+                return busy ? double.PositiveInfinity : resumeAt;
             }
 
             return next >= steps.Count ? double.PositiveInfinity : resumeAt; // done: nothing to wake for
@@ -116,7 +120,7 @@ internal sealed class Flow
                 AppLoop.Quit();
                 return now;
             case "dump":
-                Dump(views, views.Tree.Parent[views.RootOf[0]] is int pages and >= 0 ? views.Tree.Parent[pages] : -1, 0);
+                Dump(views, views.Root, 0);
                 return now;
             case "shot":
                 Shot = NxUtil.Utf8(s[1]);
@@ -136,6 +140,12 @@ internal sealed class Flow
                 break;
             case "back":
                 views.Back();
+                break;
+            case "restart":
+                AppRestart.Request(RestartReason.User);
+                break;
+            case "error":
+                views.ShowError(s.Length > 1 ? string.Join(' ', s, 1, s.Length - 1) : "An error");
                 break;
             default:
                 NxUtil.Log("appdemo: flow: unknown step: " + current);

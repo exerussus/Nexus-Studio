@@ -3,6 +3,24 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.16.0] — 2026-12-13
+
+### Added
+- Shipped UI from a pack: `nexus-ui pack-app` compiles what an app's views and screens use and the project's themes into one pack; the target `NxPackAppUi` (`AppViews.targets`) builds it; `AppFiles.LoadUi` loads `app.uipack` when the app has it, so nothing is parsed at run time. The app demo publishes it instead of the text (`-p:NxAppPack=false` ships the text).
+- Error and critical screens: `ShowError`/`HideError`, `ShowCritical`/`HideCritical`, layouts `Assets/App/Screens/Error|Critical/*.uxml` or built-in ones, names `message`, `close`, `title`, `details`, `reboot`, `quit`; `AppScreenEvent` (`ErrorClosed`, `Reboot`, `Quit`). «Back» closes the error screen and does nothing past the critical one. The loading screen gets `progress` (`SetLoadingProgress`), `ShowLoadingScreen`, `HideLoadingScreen`; the screens keep their order (loading < error < critical).
+- `AppBoot`: the app's start-up steps (function pointers polled once per update) under the loading screen, with progress and status; a failing or throwing step puts up the critical screen; at the end the start page is shown.
+- In-process restart: `AppRestart.Request`/`TryTake` (from any thread, requests merge), `RestartReason`, `AppRestart.Last`, `AppCarryOver<T>` for one value carried over. Helpers for the teardown: `AppLoop.RemoveSurface`, `AppFrame.ResetTimers`, `AppImages.Dispose`; for a leak check: `EventReaders.Total`, `Nx.TextureLive()`, `AppLoop.SurfaceCount`.
+- Native core: `nx_texture_destroy` (slots are reused), `nx_texture_live`, `nx_cursor` (visible, hidden, locked; nothing on Android).
+- Page cursor: `"cursor": "keep|lock|unlock"` in `app.json`, applied through `AppViews.Platform` (`IUiPlatform.SetCursor`); error and critical screens free the pointer.
+- Signals: the class `signal-button` and the element `SignalButton` send `AppSignal` (the element's name, its view); the generator writes `Signals` with an id per signal button of the layouts.
+- App demo: a boot, signal buttons, the error screen, a restart with a leak check, flow steps `error` and `restart`, task `appdemo.critical`.
+
+### Changed
+- `Views.Connect` (generated) resets the elements `E` of every view, for a table built again.
+
+### Fixed
+- `src/AppCore.Views/build/AppViews.targets` was left out of the repository in 0.15.x: `.gitignore` ignored every `build/` folder, not only the native build output at the root.
+
 ## [0.15.1] — 2026-12-13
 
 ### Fixed

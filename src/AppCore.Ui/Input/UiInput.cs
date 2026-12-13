@@ -39,6 +39,18 @@ public interface IUiPlatform
     string? GetClipboard();
 
     void SetClipboard(ReadOnlySpan<char> text);
+
+    /// <summary>The mouse pointer: visible, hidden, or locked (hidden, kept in the window, relative motion).</summary>
+    void SetCursor(UiCursor mode)
+    {
+    }
+}
+
+public enum UiCursor : byte
+{
+    Visible = 0,
+    Hidden = 1,
+    Locked = 2,
 }
 
 /// <summary>

@@ -67,6 +67,7 @@ static struct {
     sg_sampler sampler;
     nx_texture textures[NX_MAX_TEXTURES];
     int texture_count;
+    int texture_live;
     nx_mesh meshes[NX_MAX_MESHES];
     int mesh_count;
     char capture_path[512];  /* taken after the next frame is drawn, before it is presented */
@@ -257,8 +258,16 @@ static int nx_capture_impl(const char* path) {
 
 /* ------------------------------------------------------------------ resources */
 
+/* slots are reused after nx_texture_destroy; texture_count is the high-water mark (0 is the white pixel) */
 static uint32_t nx_add_texture(int w, int h, const void* rgba) {
-    if (nx.texture_count >= NX_MAX_TEXTURES) return 0;
+    uint32_t slot = 0;
+    for (int i = 1; i < nx.texture_count; i++) {
+        if (nx.textures[i].image.id == SG_INVALID_ID) { slot = (uint32_t)i; break; }
+    }
+    if (slot == 0 && nx.texture_count > 0) {
+        if (nx.texture_count >= NX_MAX_TEXTURES) return 0;
+        slot = (uint32_t)nx.texture_count;
+    }
     sg_image img = sg_make_image(&(sg_image_desc){
         .width = w, .height = h, .pixel_format = SG_PIXELFORMAT_RGBA8,
         .data = { .ptr = rgba, .size = (size_t)w * (size_t)h * 4 },
@@ -266,8 +275,32 @@ static uint32_t nx_add_texture(int w, int h, const void* rgba) {
     });
     if (sg_query_image_state(img) != SG_RESOURCESTATE_VALID) return 0;
     sg_view view = sg_make_view(&(sg_view_desc){ .texture = { .image = img } });
-    nx.textures[nx.texture_count] = (nx_texture){ img, view };
-    return (uint32_t)nx.texture_count++;
+    nx.textures[slot] = (nx_texture){ img, view };
+    if ((int)slot >= nx.texture_count) nx.texture_count = (int)slot + 1;
+    nx.texture_live++;
+    return slot;
+}
+
+void nx_texture_destroy(uint32_t id) {
+    if (!nx.ready || id == 0 || id >= (uint32_t)nx.texture_count || nx.textures[id].image.id == SG_INVALID_ID) return;
+    sg_destroy_view(nx.textures[id].view);
+    sg_destroy_image(nx.textures[id].image);
+    nx.textures[id] = (nx_texture){ 0 };
+    nx.texture_live--;
+}
+
+int32_t nx_texture_live(void) {
+    return nx.texture_live;
+}
+
+void nx_cursor(int32_t mode) {
+    if (!nx.ready || !nx.window) return;
+#ifndef __ANDROID__
+    SDL_SetWindowRelativeMouseMode(nx.window, mode == NX_CURSOR_LOCKED);
+    if (mode == NX_CURSOR_VISIBLE) SDL_ShowCursor(); else SDL_HideCursor();
+#else
+    (void)mode;
+#endif
 }
 
 uint32_t nx_texture_create(int32_t width, int32_t height, const void* rgba) {
@@ -741,7 +774,7 @@ void nx_frame(const nx_frame_desc* f) {
             int count = batch->count;
             if (first >= quad_count || count <= 0) continue;
             if (first + count > quad_count) count = quad_count - first;
-            uint32_t t = batch->texture < (uint32_t)nx.texture_count ? batch->texture : 0;
+            uint32_t t = batch->texture < (uint32_t)nx.texture_count && nx.textures[batch->texture].image.id != SG_INVALID_ID ? batch->texture : 0;
             /* the batch starts at its first quad through the buffer offset: base instances are not portable to GLES3 */
             sg_apply_bindings(&(sg_bindings){
                 .vertex_buffers[0] = nx.quads,

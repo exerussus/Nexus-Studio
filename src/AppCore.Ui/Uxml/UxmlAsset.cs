@@ -88,6 +88,31 @@ public sealed class UxmlAsset
         }
     }
 
+    /// <summary>Names of the elements that have the class or are of the type (full name): for code generators.</summary>
+    public IEnumerable<string> NamesWith(string className, string fullType)
+    {
+        int cls = UiNames.Intern(className), type = UiNames.Intern(fullType);
+        for (int n = 0; n < NodeTotal; n++)
+        {
+            UxmlNode node = Nodes[n];
+            if (node.Name == 0)
+            {
+                continue;
+            }
+
+            bool match = node.Type == type;
+            for (int c = 0; c < node.ClassCount && !match; c++)
+            {
+                match = Classes[node.ClassStart + c] == cls;
+            }
+
+            if (match)
+            {
+                yield return UiNames.Get(node.Name);
+            }
+        }
+    }
+
     /// <summary>Style sheets and templates this document needs.</summary>
     public IEnumerable<string> Dependencies()
     {

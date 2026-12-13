@@ -7,6 +7,17 @@ public enum ViewKind : byte
     Fragment = 2,
 }
 
+/// <summary>What a page does with the mouse pointer when it is shown.</summary>
+public enum PageCursor : byte
+{
+    /// <summary>Leaves it as it is (the default).</summary>
+    Keep = 0,
+    /// <summary>Hidden and kept in the window (the mouse reports relative motion): game controls.</summary>
+    Lock = 1,
+    /// <summary>Visible and free: menus.</summary>
+    Unlock = 2,
+}
+
 /// <summary>What «back» does on a page when no popup is open.</summary>
 public enum PageBack : byte
 {

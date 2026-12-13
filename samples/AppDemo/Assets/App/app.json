@@ -1,6 +1,6 @@
 {
-  // the first page is where the app starts
-  "pages": [ "login", { "id": "world", "back": "none" } ],
+  // the first page is where the app starts; the pointer is free on both pages (a game page would "lock" it)
+  "pages": [ { "id": "login", "cursor": "unlock" }, { "id": "world", "back": "none", "cursor": "unlock" } ],
   "popups": [ "settings" ],
   "fragments": [ { "id": "hud", "in": "page:world", "host": "hud" } ]
 }

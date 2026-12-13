@@ -15,6 +15,8 @@ namespace NexusStudio.UiTool;
 /// <item>A static partial class per view (<c>LoginPage</c>, <c>SettingsPopup</c>, <c>HudFragment</c>) with
 /// <c>E</c>, the elements of its layout that have a name (found when the layout is built, -1 when missing), and the
 /// partial hooks <c>OnInit</c>, <c>OnShow</c>, <c>OnHide</c>: a hook the app does not write costs nothing.</item>
+/// <item><c>Signals</c>: the id of every signal button found in the layouts (<c>signal-button</c> class or
+/// <c>SignalButton</c>), to compare with <see cref="AppSignal.Id"/>.</item>
 /// </list>
 /// The file is written only when its text changes, so a build that changed nothing compiles nothing.
 /// </summary>
@@ -42,6 +44,7 @@ internal static class AppGen
         var errors = new List<string>(manifest.Problems);
         var assets = new UiAssets(new DirectoryAssetSource(project));
         var views = new List<View>();
+        signals.Clear();
         foreach (List<AppManifest.Entry> list in new[] { manifest.Pages, manifest.Popups, manifest.Fragments })
         {
             foreach (AppManifest.Entry e in list)
@@ -69,6 +72,25 @@ internal static class AppGen
                 }
 
                 views.Add(view);
+            }
+        }
+
+        // the app's own screens may have signal buttons too
+        foreach (AppScreen screen in new[] { AppScreen.Loading, AppScreen.Error, AppScreen.Critical })
+        {
+            string layout = AppViews.ScreenLayoutPath(screen);
+            if (File.Exists(Path.Combine(project, layout)) && assets.LoadUxml(layout) is { } doc)
+            {
+                CollectSignals(doc);
+            }
+        }
+
+        var signalFields = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string signal in signals)
+        {
+            if (!signalFields.Add(FieldName(signal)))
+            {
+                errors.Add("signals: \"" + signal + "\" and another signal give the same name " + FieldName(signal));
             }
         }
 
@@ -115,6 +137,7 @@ internal static class AppGen
             }
         }
 
+        CollectSignals(doc);
         foreach ((string name, int line, string? template) in doc.NamedElements())
         {
             if (name.Length > 0)
@@ -138,6 +161,16 @@ internal static class AppGen
             {
                 CollectNames(assets, template, view, errors, seenFields, depth + 1);
             }
+        }
+    }
+
+    private static readonly SortedSet<string> signals = new(StringComparer.Ordinal);
+
+    private static void CollectSignals(UxmlAsset doc)
+    {
+        foreach (string name in doc.NamesWith(AppViews.SignalClass, AppViews.SignalButtonType))
+        {
+            signals.Add(name);
         }
     }
 
@@ -186,12 +219,27 @@ internal static class AppGen
         foreach (View v in views)
         {
             string cls = "global::" + ns + "." + v.Class;
+            b.Append("        ").Append(cls).AppendLine(".E = new(); // a table built again (a restart) has no elements yet");
             b.Append("        views.SetHooks(").Append(v.Name).Append(", new ViewHooks { OnInit = &").Append(cls).Append(".__Init, OnShow = &")
                 .Append(cls).Append(".__Show, OnHide = &").Append(cls).AppendLine(".__Hide });");
         }
 
         b.AppendLine("    }");
         b.AppendLine("}");
+        if (signals.Count > 0)
+        {
+            b.AppendLine();
+            b.AppendLine("/// <summary>Signal buttons of the layouts: compare with <see cref=\"AppSignal.Id\"/>.</summary>");
+            b.AppendLine("public static class Signals");
+            b.AppendLine("{");
+            foreach (string signal in signals)
+            {
+                b.Append("    public static readonly int ").Append(FieldName(signal)).Append(" = UiNames.Intern(\"").Append(signal).AppendLine("\");");
+            }
+
+            b.AppendLine("}");
+        }
+
         foreach (View v in views)
         {
             b.AppendLine();

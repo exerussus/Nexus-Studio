@@ -1,0 +1,64 @@
+<Project>
+  <!--
+    Code for the screens of an app. Before the compiler runs, nexus-ui gen writes NexusApp.g.cs (in obj/) from
+    Assets/App/app.json and the views' layouts: view ids, the named elements of every layout, partial hooks.
+    It runs only when one of them changed. Import it in an app project after its references:
+      <Import Project="<repo>/src/AppCore.Views/build/AppViews.targets" />
+    NxAppProject   folder that holds Assets/App (default: the project folder)
+    NxAppNamespace namespace of the generated code (default: RootNamespace)
+    NxPackFrom     folder whose UI NxPackAppUi packs (default: NxAppProject)
+
+    NxPackAppUi compiles the UI the app ships (nexus-ui pack-app: the views' and screens' layouts, what they use,
+    the themes) into $(NxAppPackFile) in obj/; an app publishes it as app.uipack instead of the text.
+  -->
+  <PropertyGroup>
+    <NxAppProject Condition="'$(NxAppProject)' == ''">$(MSBuildProjectDirectory)</NxAppProject>
+    <NxAppNamespace Condition="'$(NxAppNamespace)' == ''">$(RootNamespace)</NxAppNamespace>
+    <NxPackFrom Condition="'$(NxPackFrom)' == ''">$(NxAppProject)</NxPackFrom>
+    <NxUiToolProject>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../tools/UiTool/UiTool.csproj'))</NxUiToolProject>
+  </PropertyGroup>
+
+  <!-- the generator is built for the machine that builds, whatever the app targets (Android, NativeAOT) -->
+  <Target Name="NxBuildAppGenerator">
+    <!-- set here, not above: the SDK defines IntermediateOutputPath after this file is imported -->
+    <PropertyGroup>
+      <NxAppCode>$(IntermediateOutputPath)NexusApp.g.cs</NxAppCode>
+      <NxAppStamp>$(IntermediateOutputPath)NexusApp.stamp</NxAppStamp>
+    </PropertyGroup>
+    <MSBuild Projects="$(NxUiToolProject)" Targets="Build" Properties="Configuration=Release"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed;TargetFramework;OutputPath;PublishDir;NxAppProject;NxAppNamespace">
+      <Output TaskParameter="TargetOutputs" PropertyName="NxUiToolDll" />
+    </MSBuild>
+    <ItemGroup>
+      <NxAppInput Include="$(NxAppProject)/Assets/App/app.json;$(NxAppProject)/Assets/**/*.uxml" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="NxGenerateApp" DependsOnTargets="NxBuildAppGenerator" Inputs="@(NxAppInput);$(NxUiToolDll)" Outputs="$(NxAppStamp)">
+    <Exec Command="dotnet &quot;$(NxUiToolDll)&quot; gen &quot;$(NxAppProject)&quot; &quot;$(NxAppCode)&quot; $(NxAppNamespace)" />
+    <Touch Files="$(NxAppStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="NxPackInputs" DependsOnTargets="NxBuildAppGenerator">
+    <PropertyGroup>
+      <!-- no trailing separator: "dir\" would escape the closing quote on Windows -->
+      <NxPackDir>$(NxPackFrom.TrimEnd('/').TrimEnd('\'))</NxPackDir>
+      <!-- one pack per source folder: packs of different folders are not taken for each other by the up-to-date check -->
+      <NxAppPackFile>$(IntermediateOutputPath)app-$([MSBuild]::StableStringHash($(NxPackDir))).uipack</NxAppPackFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <NxPackInput Include="$(NxPackFrom)/Assets/**/*.uxml;$(NxPackFrom)/Assets/**/*.uss;$(NxPackFrom)/Assets/**/*.tss;$(NxPackFrom)/Assets/App/app.json" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="NxPackAppUi" DependsOnTargets="NxPackInputs" Inputs="@(NxPackInput);$(NxUiToolDll)" Outputs="$(NxAppPackFile)">
+    <Exec Command="dotnet &quot;$(NxUiToolDll)&quot; pack-app &quot;$(NxPackDir)&quot; &quot;$(NxAppPackFile)&quot;" />
+  </Target>
+
+  <Target Name="NxAddAppCode" BeforeTargets="CoreCompile" DependsOnTargets="NxGenerateApp">
+    <ItemGroup>
+      <Compile Include="$(NxAppCode)" />
+      <FileWrites Include="$(NxAppCode);$(NxAppStamp)" />
+    </ItemGroup>
+  </Target>
+</Project>

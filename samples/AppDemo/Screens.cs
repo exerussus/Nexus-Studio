@@ -13,6 +13,8 @@ public static partial class LoginPage
     internal static readonly char[] Player = new char[32];
     internal static int PlayerLength;
 
+    internal static void Reset() => PlayerLength = 0;
+
     internal static void Enter(AppViews views)
     {
         ReadOnlySpan<char> name = UiControls.GetTextFieldValue(views.Tree, E.Player).Trim();
@@ -26,6 +28,32 @@ public static partial class LoginPage
 public static partial class WorldPage
 {
     private static int gold;
+
+    /// <summary>A restart starts from zero, unless the gold was carried over.</summary>
+    internal static void Reset() => gold = AppCarryOver<int>.TryTake(out int carried) ? carried : 0;
+
+    /// <summary>Kept over a restart the user asked for (an example of <see cref="AppCarryOver{T}"/>).</summary>
+    internal static void CarryOver() => AppCarryOver<int>.Set(gold);
+
+    internal static void Signal(AppViews views, in AppSignal s)
+    {
+        if (s.Id == Signals.Bonus)
+        {
+            gold += 10;
+            ShowGold(views);
+        }
+        else if (s.Id == Signals.Spend)
+        {
+            if (gold < 50)
+            {
+                views.ShowError("Not enough gold: 50 needed, " + gold.ToString(System.Globalization.CultureInfo.InvariantCulture) + " in the purse.");
+                return;
+            }
+
+            gold -= 50;
+            ShowGold(views);
+        }
+    }
     private static readonly char[] Line = new char[64];
 
     static partial void OnInit(AppViews views) => views.ShowFragment(HudFragment.Id);
@@ -72,5 +100,44 @@ internal static class Text
         int n = Math.Min(s.Length, b.Length - at);
         s.Slice(0, n).CopyTo(b.Slice(at));
         return at + n;
+    }
+}
+
+/// <summary>The boot: two short steps under the loading screen. NX_BOOT_FAIL=1 makes the second fail (the critical screen).</summary>
+internal static class Boot
+{
+    private static double started;
+
+    internal static unsafe void Add(AppBoot boot)
+    {
+        boot.Add("Reading settings", &Settings);
+        boot.Add("Connecting", &Connect);
+    }
+
+    private static BootStepResult Settings(ref BootContext c) => Wait(ref c, 0.3, null);
+
+    private static BootStepResult Connect(ref BootContext c)
+    {
+        if (System.Environment.GetEnvironmentVariable("NX_BOOT_FAIL") == "1")
+        {
+            c.Error = "The server is not reachable.";
+            c.Details = "NX_BOOT_FAIL=1 (a test of the critical screen)";
+            return BootStepResult.Failed;
+        }
+
+        return Wait(ref c, 0.3, "Connecting to the server…");
+    }
+
+    /// <summary>A step that takes some time: progress follows the clock.</summary>
+    private static BootStepResult Wait(ref BootContext c, double seconds, string? status)
+    {
+        if (c.Call == 0)
+        {
+            started = c.Now;
+        }
+
+        c.Status = status;
+        c.Progress = (float)Math.Min(1, (c.Now - started) / seconds);
+        return c.Now - started >= seconds ? BootStepResult.Done : BootStepResult.Running;
     }
 }

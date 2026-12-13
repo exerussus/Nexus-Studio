@@ -1,4 +1,4 @@
-<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ns="NexusStudio.AppCore.Ui">
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ns="NexusStudio.AppCore.Ui" xmlns:v="NexusStudio.AppCore.Views">
     <Style src="../../Styles/app.uss" />
     <!-- the dimmer reaches the screen edges; «back» on it closes the popup on a tap around the panel, not on the panel -->
     <ns:FullLayer>
@@ -9,6 +9,7 @@
             <ui:Label class="panel__title" text="Settings" />
             <ui:Toggle name="sound" label="Sound" value="true" />
             <ui:Slider name="volume" label="Volume" low-value="0" high-value="100" value="70" />
+            <v:SignalButton name="restart" class="button" text="Restart the app" />
             <ui:Button class="button to-back-page__navigation" text="Close" />
         </ui:VisualElement>
     </ns:SafeLayer>

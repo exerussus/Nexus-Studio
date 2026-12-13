@@ -8,13 +8,13 @@ Layouts are found by convention, `Assets/App/Pages|Popups|Fragments/<Type>/<id>.
 
 ```json
 {
-  "pages":     [ "login", { "id": "world_map", "back": "none" }, { "id": "shop", "back": "page:world_map" } ],
+  "pages":     [ "login", { "id": "world_map", "back": "none", "cursor": "lock" }, { "id": "shop", "back": "page:world_map" } ],
   "popups":    [ "settings" ],
   "fragments": [ { "id": "hud", "in": "page:world_map", "host": "hud-slot" } ]
 }
 ```
 
-- **pages** — in order; the first is the start page. `back`: `previous` (the default: back through the history), `none` (the system back key does nothing on this page), `page:<id>`.
+- **pages** — in order; the first is the start page. `back`: `previous` (the default: back through the history), `none` (the system back key does nothing on this page), `page:<id>`. `cursor`: `keep` (the default), `lock` (the pointer hidden and kept in the window: game controls), `unlock` (visible and free: menus); applied when the page is shown, through `views.Platform` (set it to `surface.Input.Platform`); an error or critical screen frees the pointer while it is up.
 - **popups** — ids.
 - **fragments** — `in`: `page:<id>` or `popup:<id>`; `host`: the `host-id` of the fragment host in the owner's layout. Without `host` the owner's only host is taken.
 
@@ -95,6 +95,14 @@ Navigation that needs no code is written as classes in the layout:
 | `to-<page id>__navigation` | `SwitchToPage` |
 | `open-<popup id>__navigation` | `OpenPopup` |
 | `to-back-page__navigation` | `Back()` |
+| `signal-button` | an `AppSignal` event: `Id` is the element's name (interned), `View` the view's slot |
+
+`<v:SignalButton name="buy" text="Buy" />` (`xmlns:v="NexusStudio.AppCore.Views"`) is a button with the signal class. The app reads the signals:
+
+```csharp
+foreach (ref readonly AppSignal s in Events<AppSignal>.Read(signals))
+    if (s.Id == Signals.Buy) ...   // Signals is generated: one id per signal button in the layouts
+```
 
 The classes are found once, when the layout is built. A click runs the action of the nearest element with one (a button, a card, any element). A control inside such an element keeps its click: a click goes to the nearest clickable element. Back on an element that is not a button is a **dimmer**: it fires only for a click on the element itself, never on a panel inside it:
 
@@ -109,11 +117,56 @@ The classes are found once, when the layout is built. A click runs the action of
 
 An action runs in `Update`, after the app's own handlers of the same click.
 
-## Loading screen
+## Screens
 
-`Assets/App/Screens/Loading/loading.uxml` is the loading screen when it exists; without it a plain dark screen is built. An element named `status` (a `Label`) shows `SetLoadingStatus(text)`. `IsLoadingVisible` tells whether it is up.
+Three screens over the views, bottom to top: loading, error, critical. Each is `Assets/App/Screens/Loading|Error|Critical/<kind>.uxml` when the app has it, otherwise a plain built-in one. Elements are found by name; any may be missing:
 
-## Generated code
+| Screen | Names | Calls |
+| --- | --- | --- |
+| loading | `status`, `progress` | `SetLoadingStatus(text)`, `SetLoadingProgress(0..1)` (`progress` takes that part of its parent's width; below 0 — none), `ShowLoadingScreen()`, `HideLoadingScreen()` |
+| error | `message`, `close` | `ShowError(text)`, `HideError()`; "close" or «back» takes it down and sends `AppScreenEvent(ErrorClosed)` |
+| critical | `title`, `message`, `details`, `reboot`, `quit` | `ShowCritical(message, details, canReboot, title)`, `HideCritical()`; «back» does nothing; "reboot" and "quit" send `AppScreenEvent(Reboot / Quit)` — the app decides |
+
+A screen is built the first time it is shown and kept collapsed after. While up, it takes the pointer. `IsLoadingVisible`, `IsErrorVisible`, `IsCriticalVisible` tell which are up.
+
+## Boot
+
+`AppBoot` runs the app's start-up steps under the loading screen, then shows the start page:
+
+```csharp
+static BootStepResult Connect(ref BootContext c)
+{
+    c.Status = "Connecting…";
+    c.Progress = ...;                       // 0..1, this step's part
+    return done ? BootStepResult.Done : BootStepResult.Running;
+}
+
+var boot = new AppBoot(views);
+boot.Add("Reading settings", &Settings);
+boot.Add("Connecting", &Connect);
+boot.Start();
+// each update:
+boot.Update(time.Now);
+AppFrame.WakeAt(boot.NextWake);
+```
+
+A step is a function pointer polled once per update until it returns `Done` (no threads, no async: a long job is split or runs elsewhere and is polled). The first step runs after the loading screen was drawn; the screen shows the whole boot's progress and the step's status (or its name). `Failed` — or an exception — puts up the critical screen with `BootContext.Error` and `Details`.
+
+## Restart
+
+`AppRestart.Request(reason, message)` asks the app to start again from the very beginning in the same process; from any thread, requests merge (the first reason wins). The app takes it at the top of an update and rebuilds itself:
+
+```csharp
+if (AppRestart.TryTake(out RestartInfo info))
+{
+    Teardown();   // in reverse order: its systems, readers, AppLoop.RemoveSurface, AppImages.Dispose, views.Dispose; AppFrame.ResetTimers()
+    Setup();      // as at the first start, the boot included
+}
+```
+
+Only `AppCarryOver<T>` (one value of the app's choosing, set before the teardown, taken after) and `AppRestart.Last` survive. A teardown that forgets something shows in a leak check: `EventReaders.Total`, `Nx.TextureLive()` and `AppLoop.SurfaceCount` must come back to the counts of the first start (the app demo logs it after every restart). `Views.Connect` resets the generated elements `E` of every view.
+
+## Generated code and the shipped UI
 
 `nexus-ui gen <project> <out.cs> [namespace]` reads `Assets/App/app.json` and the layouts and writes the views' code. A project gets it at every build by importing the targets file:
 
@@ -143,6 +196,10 @@ public static partial class WorldPage
     static partial void OnShow(AppViews views) => views.Tree.SetText(E.Greeting, "Hello");
 }
 ```
+
+`Signals` holds the id of every signal button found in the layouts of the views and screens.
+
+`nexus-ui pack-app <project> <out.uipack>` compiles the UI the app ships — the layouts of its views and screens, everything they use, and the project's themes (`.tss`) — into one pack; the target `NxPackAppUi` of the same file runs it (into `obj/`). An app that publishes the pack as `app.uipack` loads it with `AppFiles.LoadUi(dir, out bytes)`: nothing is parsed at run time. Without the file, `LoadUi` reads the text (development, hot reload).
 
 The generator stops the build on a name used twice in one view, two names giving the same field, a missing layout or a layout that does not compile.
 

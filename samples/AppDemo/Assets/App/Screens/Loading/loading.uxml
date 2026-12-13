@@ -2,5 +2,8 @@
     <Style src="../../Styles/app.uss" />
     <ui:VisualElement class="loading">
         <ui:Label name="status" class="loading__status" text="Loading…" />
+        <ui:VisualElement class="loading__bar">
+            <ui:VisualElement name="progress" class="loading__progress" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

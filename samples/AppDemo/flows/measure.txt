@@ -1,7 +1,11 @@
-# The same walk without screenshots, for the phone (logcat lines NXAPP).
-wait 2
+# The same walk without screenshots, for the phone (logcat lines NXAPP), then two restarts.
+wait 1
 page world screen
 popup settings
 back
+error Not enough gold: 50 needed.
+back
 page login screen
 repeat 3
+restart
+restart

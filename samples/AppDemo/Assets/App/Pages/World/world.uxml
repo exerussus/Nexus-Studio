@@ -10,6 +10,11 @@
             <ui:VisualElement class="content">
                 <ui:Label name="counter" class="counter" text="0" />
                 <ui:Button name="add" class="button button--primary" text="+1 gold" />
+                <!-- signal buttons: the app reads AppSignal events (Signals.Bonus, Signals.Spend) -->
+                <ui:VisualElement class="row">
+                    <v:SignalButton name="bonus" class="button row__item" text="+10 bonus" />
+                    <ui:Button name="spend" class="button row__item signal-button" text="Spend 50" />
+                </ui:VisualElement>
                 <ui:Button name="logout" class="button" text="Log out" />
             </ui:VisualElement>
         </ui:VisualElement>

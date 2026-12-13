@@ -1,0 +1,4 @@
+# NX_BOOT_FAIL=1: the boot fails and the critical screen stays up
+wait 1
+shot artifacts/appdemo/shot-critical.bmp
+quit

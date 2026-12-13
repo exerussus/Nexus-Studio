@@ -15,6 +15,12 @@
     <NxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android-arm64</NxNativeRid>
     <NxNativeRid Condition="'$(NxNativeRid)' == ''">$(RuntimeIdentifier)</NxNativeRid>
     <NxNativeDir>$(MSBuildThisFileDirectory)../../build/native/$(NxNativeRid)/</NxNativeDir>
+    <!-- the app's screens: the demo's own, or another project's folder (-p:NxApp=folder with app.rsp, see ExternalApp.cs) -->
+    <NxAppRoot Condition="'$(NxApp)' == ''">$(MSBuildThisFileDirectory)</NxAppRoot>
+    <NxAppRoot Condition="'$(NxApp)' != ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(NxApp)'))/</NxAppRoot>
+    <NxPackFrom>$(NxAppRoot)</NxPackFrom>
+    <!-- publishing ships the compiled UI (app.uipack) instead of .uxml/.uss/.tss; -p:NxAppPack=false ships the text -->
+    <NxAppPack Condition="'$(NxAppPack)' == ''">true</NxAppPack>
     <!-- hot reload of the screens (NX_HOTRELOAD=<project folder>): desktop development builds only; -p:NxHotReload=true -->
     <DefineConstants Condition="'$(NxHotReload)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">$(DefineConstants);NX_HOTRELOAD</DefineConstants>
   </PropertyGroup>
@@ -73,14 +79,11 @@
   </Target>
 
   <!-- Android: after publishing libmain.so, pack the APK (tools/ApkBuild, no Gradle) -->
-  <Target Name="NxApk" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
-    <PropertyGroup>
-      <!-- the app's screens: the demo's own, or another project's folder (-p:NxApp=folder with app.rsp, see ExternalApp.cs) -->
-      <NxAppRoot Condition="'$(NxApp)' == ''">$(MSBuildThisFileDirectory)</NxAppRoot>
-      <NxAppRoot Condition="'$(NxApp)' != ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(NxApp)'))/</NxAppRoot>
-    </PropertyGroup>
+  <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
     <ItemGroup>
-      <NxAppAsset Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss;$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg" />
+      <NxAppAsset Include="$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg" />
+      <NxAppAsset Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss" Condition="'$(NxAppPack)' != 'true'" />
+      <NxAppExtra Include="$(NxAppPackFile)" Condition="'$(NxAppPack)' == 'true'" Name="app.uipack" />
       <!-- a flow walks the screens and measures them on launch: flow.txt of the folder, or -p:NxFlow=file -->
       <NxAppExtra Include="$(NxAppRoot)app.rsp" Condition="Exists('$(NxAppRoot)app.rsp')" Name="app.rsp" />
       <NxAppExtra Include="$(NxAppRoot)flow.txt" Condition="'$(NxFlow)' == '' And Exists('$(NxAppRoot)flow.txt')" Name="flow.txt" />
@@ -99,6 +102,17 @@
   </Target>
 
   <Import Project="../../src/AppCore.Views/build/AppViews.targets" />
+
+  <Target Name="NxPackAppUiIfOn" Condition="'$(NxAppPack)' == 'true'" DependsOnTargets="NxPackAppUi" />
+
+  <!-- desktop: the published folder gets app.uipack in place of the screens' text -->
+  <Target Name="NxPublishUiPack" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn" Condition="'$(NxAppPack)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">
+    <Copy SourceFiles="$(NxAppPackFile)" DestinationFiles="$(PublishDir)app.uipack" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <NxPublishedText Include="$(PublishDir)Assets/**/*.uxml;$(PublishDir)Assets/**/*.uss;$(PublishDir)Assets/**/*.tss" />
+    </ItemGroup>
+    <Delete Files="@(NxPublishedText)" />
+  </Target>
 
   <Import Project="$(NxNativeDir)nx_link.props" Condition="'$(NxNativeRid)' != '' And Exists('$(NxNativeDir)nx_link.props')" />
 

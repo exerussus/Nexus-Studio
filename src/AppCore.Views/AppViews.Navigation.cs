@@ -15,11 +15,15 @@ public sealed unsafe partial class AppViews
 
     public const string BackClass = "to-back-page__navigation";
 
+    /// <summary>A click on an element with this class sends <see cref="AppSignal"/> with the element's name.</summary>
+    public const string SignalClass = "signal-button";
+
     private enum ActionKind
     {
         ToPage = 1,
         OpenPopup = 2,
         Back = 3,
+        Signal = 4,
     }
 
     private enum Phase : byte
@@ -48,6 +52,9 @@ public sealed unsafe partial class AppViews
 
     /// <summary>Minimum time the loading screen stays up during a transition, in seconds.</summary>
     public double LoadingMinSeconds = 0.4;
+
+    /// <summary>Platform services for the page's cursor setting (usually the surface's: <c>surface.Input.Platform</c>).</summary>
+    public IUiPlatform? Platform;
 
     /// <summary>A page switch under the loading screen is in progress.</summary>
     public bool IsChangingPage => phase != Phase.Idle;
@@ -100,6 +107,17 @@ public sealed unsafe partial class AppViews
             return false;
         }
 
+        if (IsCriticalVisible)
+        {
+            return true; // nothing goes past it
+        }
+
+        if (IsErrorVisible)
+        {
+            HideError();
+            return true;
+        }
+
         if (popupCount > 0)
         {
             return CloseTopPopup();
@@ -128,11 +146,13 @@ public sealed unsafe partial class AppViews
         lastNow = now;
         foreach (ref readonly UiClick c in Events<UiClick>.Read(clicks))
         {
-            if (c.Tree == Tree.TreeId && Tree.IsAlive(c.Element))
+            if (c.Tree == Tree.TreeId && Tree.IsAlive(c.Element) && !RunScreenClick(c.Element.Index))
             {
                 RunAction(c.Element.Index, c.Target.Index);
             }
         }
+
+        UpdateProgressWidth();
 
         // the page is built once the screen is on the display: the host clears Tree.Changed when it draws
         if (phase == Phase.Covering && !Tree.Changed)
@@ -231,7 +251,21 @@ public sealed unsafe partial class AppViews
         CommitHistory(previous, slot, isBack);
         CurrentPage = new PageId(slot);
         SetVisible(slot, true);
+        ApplyPageCursor();
         return true;
+    }
+
+    /// <summary>The current page's cursor setting; a locked cursor waits while an error or critical screen is up.</summary>
+    private void ApplyPageCursor()
+    {
+        int page = CurrentPage.Slot;
+        if (Platform == null || page < 0 || Cursor[page] == PageCursor.Keep)
+        {
+            return;
+        }
+
+        bool locked = Cursor[page] == PageCursor.Lock && !IsErrorVisible && !IsCriticalVisible;
+        Platform.SetCursor(locked ? UiCursor.Locked : UiCursor.Visible);
     }
 
     private void CommitHistory(int from, int to, bool isBack)
@@ -271,6 +305,7 @@ public sealed unsafe partial class AppViews
         }
 
         actionByClass[UiNames.Intern(BackClass)] = (int)ActionKind.Back << 16;
+        actionByClass[UiNames.Intern(SignalClass)] = (int)ActionKind.Signal << 16;
     }
 
     /// <summary>The action of an element's classes, -1 = none.</summary>
@@ -347,6 +382,31 @@ public sealed unsafe partial class AppViews
                 }
 
                 break;
+            case ActionKind.Signal:
+                Events<AppSignal>.Write(new AppSignal(Tree.ElementName[element], ViewOf(element), Tree.Id(element)));
+                break;
         }
+    }
+
+    /// <summary>The slot of the view an element belongs to (the nearest view root above it), -1 for none.</summary>
+    public int ViewOf(int element)
+    {
+        for (int e = element; e >= 0; e = Tree.Parent[e])
+        {
+            if (e == PagesLayer || e == PopupsLayer || e == ScreensLayer)
+            {
+                return -1;
+            }
+
+            for (int s = 0; s < Count; s++)
+            {
+                if (RootOf[s] == e)
+                {
+                    return s;
+                }
+            }
+        }
+
+        return -1;
     }
 }

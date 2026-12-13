@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.Globalization;
 using System.Numerics;
 using NexusStudio.AppCore;
 using NexusStudio.AppCore.Native;
@@ -11,19 +10,32 @@ namespace NexusStudio.AppDemo;
 
 /// <summary>
 /// The app demo: screens described by Assets/App/app.json (a login page, a world page with a fragment, a settings
-/// popup, a loading screen between pages), with code from the generated partial classes (see Screens.cs).
+/// popup, a loading screen between pages), with code from the generated partial classes (see Screens.cs), a boot
+/// under the loading screen, signal buttons, the error and critical screens and a restart in the same process.
 /// NX_APP=folder shows another project's screens instead (see <see cref="ExternalApp"/>); a flow (see
 /// <see cref="Flow"/>) walks through the screens and measures each step. The system back key is «back»; on the
 /// start page with nothing open it closes the app.
 /// </summary>
 internal struct DemoApp : IApp
 {
+    // what lives as long as the process: the font, the flow, the leak check's first counts
+    private static UiFont font = null!;
+    private static ExternalApp? external;
+    private static Flow? flow;
+    private static string? json;
+    private static (int Readers, int Textures, int Surfaces) fresh;
+
+    // what one run of the app builds; a restart tears it down and builds it again
     private static UiTree tree = null!;
     private static UiSurface surface = null!;
     private static AppViews views = null!;
-    private static ExternalApp? external;
-    private static Flow? flow;
-    private static EventReader clicks;
+    private static AppBoot boot = null!;
+    private static AppImages images = null!;
+    private static EventReader clicks, signals, screens;
+#if NX_HOTRELOAD
+    private static AppHotReload? reload;
+    private static string? watch;
+#endif
 
     public static int Run()
     {
@@ -50,17 +62,17 @@ internal struct DemoApp : IApp
             return 2;
         }
 
-        UiFont? font = AppFiles.LoadMsdfFont("assets/font.json", "assets/font.rgba");
-        if (font == null)
+        UiFont? loaded = AppFiles.LoadMsdfFont("assets/font.json", "assets/font.rgba");
+        if (loaded == null)
         {
             NxUtil.Log("appdemo: font not found");
             Nx.Shutdown();
             return 3;
         }
 
+        font = loaded;
         external = ExternalApp.Load(Environment.GetEnvironmentVariable("NX_APP") ?? "");
-        string dir = external?.Dir ?? "";
-        string? json = AppFiles.ReadText(dir, AppManifest.DefaultPath);
+        json = AppFiles.ReadText(external?.Dir ?? "", AppManifest.DefaultPath);
         if (json == null)
         {
             NxUtil.Log("appdemo: " + AppManifest.DefaultPath + " not found");
@@ -68,15 +80,34 @@ internal struct DemoApp : IApp
             return 4;
         }
 
-        // NX_HOTRELOAD=<project folder>: read the screens from the sources and reload them on change (builds with NxHotReload)
 #if NX_HOTRELOAD
-        string? watch = Environment.GetEnvironmentVariable("NX_HOTRELOAD");
-        if (watch != null && external == null)
-        {
-            dir = watch;
-        }
+        // NX_HOTRELOAD=<project folder>: read the screens from the sources and reload them on change (builds with NxHotReload)
+        watch = external == null ? Environment.GetEnvironmentVariable("NX_HOTRELOAD") : null;
 #endif
-        var assets = new UiAssets(new AppAssetSource(dir));
+        AppRestart.Wake = AppFrame.WakeFromAnyThread;
+        Setup();
+        fresh = Counts();
+        flow = Flow.Load(external?.Dir ?? "");
+        if (double.TryParse(Environment.GetEnvironmentVariable("NX_SECONDS"), System.Globalization.CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
+        {
+            quitAt = seconds;
+        }
+
+        var app = new DemoApp();
+        AppLoop.Run(ref app, new Vector4(0, 0, 0, 1));
+        return 0;
+    }
+
+    /// <summary>Builds one run of the app: assets, tree, views, surface, readers, the boot.</summary>
+    private static void Setup()
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        string dir = external?.Dir ?? "";
+#if NX_HOTRELOAD
+        dir = watch ?? dir;
+#endif
+        UiAssets assets = AppFiles.LoadUi(dir, out int packBytes);
+        double packMs = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         tree = new UiTree(2048) { Fonts = new UiFontSet(font) };
         int root = tree.Create();
         UiStyleSheet? theme = external?.Theme != null ? assets.LoadSheet(external.Theme) : UiTheme.Default;
@@ -90,7 +121,7 @@ internal struct DemoApp : IApp
             tree.TypeName[root] = UiNames.Intern("UIDocumentRootElement");
         }
 
-        views = new AppViews(AppManifest.Parse(json), tree, root, assets, external?.Registry);
+        views = new AppViews(AppManifest.Parse(json!), tree, root, assets, external?.Registry);
         if (external != null)
         {
             foreach (string type in external.HostTypes)
@@ -101,19 +132,22 @@ internal struct DemoApp : IApp
         else
         {
             Views.Connect(views);
+            LoginPage.Reset();
+            WorldPage.Reset();
         }
 
         surface = new UiSurface(tree, root) { ReferenceWidth = external is { ReferenceWidth: > 0 } ? external.ReferenceWidth : 390 };
-        surface.Renderer.Images = new AppImages(dir);
+        images = new AppImages(dir);
+        surface.Renderer.Images = images;
+        views.Platform = surface.Input.Platform;
         AppLoop.AddSurface(surface);
         clicks = Events<UiClick>.Subscribe();
-        views.Start();
-        Report();
-        flow = Flow.Load(dir);
-        if (double.TryParse(Environment.GetEnvironmentVariable("NX_SECONDS"), System.Globalization.CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
-        {
-            quitAt = seconds;
-        }
+        signals = Events<AppSignal>.Subscribe();
+        screens = Events<AppScreenEvent>.Subscribe();
+        boot = new AppBoot(views);
+        Boot.Add(boot);
+        boot.Start();
+        reported = 0;
 #if NX_HOTRELOAD
         if (watch != null)
         {
@@ -121,10 +155,47 @@ internal struct DemoApp : IApp
             NxUtil.Log("appdemo: hot reload " + (reload.Active ? "watches " + watch : "has no Assets/ in " + watch));
         }
 #endif
+        NxUtil.Log("appdemo: set up in " + Stopwatch.GetElapsedTime(t0).TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms; UI "
+            + (packBytes > 0 ? "from app.uipack, " + packBytes + " bytes read in " + packMs.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " ms" : "from text"));
+    }
 
-        var app = new DemoApp();
-        AppLoop.Run(ref app, new Vector4(0, 0, 0, 1));
-        return 0;
+    /// <summary>Everything <see cref="Setup"/> built, released in reverse order.</summary>
+    private static void Teardown()
+    {
+#if NX_HOTRELOAD
+        reload?.Dispose();
+        reload = null;
+#endif
+        Events<AppScreenEvent>.Unsubscribe(ref screens);
+        Events<AppSignal>.Unsubscribe(ref signals);
+        Events<UiClick>.Unsubscribe(ref clicks);
+        AppLoop.RemoveSurface(surface);
+        images.Dispose();
+        views.Dispose();
+        tree = null!;
+        views = null!;
+        surface = null!;
+        boot = null!;
+        AppFrame.ResetTimers();
+    }
+
+    private static (int, int, int) Counts() => (EventReaders.Total, Nx.TextureLive(), AppLoop.SurfaceCount);
+
+    private static void Restart(in RestartInfo info)
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        if (external == null && info.Reason == RestartReason.User)
+        {
+            WorldPage.CarryOver();
+        }
+
+        Teardown();
+        Setup();
+        (int readers, int textures, int surfaces) = Counts();
+        bool clean = (readers, textures, surfaces) == fresh;
+        NxUtil.Log("appdemo: restart #" + info.Count + " (" + info.Reason + ") in "
+            + Stopwatch.GetElapsedTime(t0).TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms; "
+            + (clean ? "nothing left over" : "LEAK: readers " + fresh.Readers + "->" + readers + ", textures " + fresh.Textures + "->" + textures + ", surfaces " + fresh.Surfaces + "->" + surfaces));
     }
 
     public void OnEvent(ref NxEvent e)
@@ -140,6 +211,11 @@ internal struct DemoApp : IApp
 
     public void OnUpdate(in AppTime time)
     {
+        if (AppRestart.TryTake(out RestartInfo info))
+        {
+            Restart(info);
+        }
+
         // the app's own handlers first; the actions of layout classes run after them, in views.Update
         foreach (ref readonly UiClick c in Events<UiClick>.Read(clicks))
         {
@@ -167,15 +243,39 @@ internal struct DemoApp : IApp
         }
 #endif
         long t0 = Stopwatch.GetTimestamp();
+        boot.Update(time.Now);
         views.Update(time.Now);
         flow?.TrackUpdate(Flow.Microseconds(Stopwatch.GetTimestamp() - t0));
 
+        // signals and screen buttons: clicks the views turned into events in this update
+        foreach (ref readonly AppSignal s in Events<AppSignal>.Read(signals))
+        {
+            OnSignal(s);
+        }
+
+        foreach (ref readonly AppScreenEvent s in Events<AppScreenEvent>.Read(screens))
+        {
+            if (s.Action == AppScreenAction.Reboot)
+            {
+                AppRestart.Request(RestartReason.Critical);
+            }
+            else if (s.Action == AppScreenAction.Quit)
+            {
+                AppLoop.Quit();
+            }
+        }
+
         // the flow acts like the app's own code: what it asks for runs at the next views.Update
-        double wake = flow?.Update(time.Now, views) ?? double.PositiveInfinity;
-        wake = Math.Min(Math.Min(wake, views.NextWake), quitAt);
+        double wake = flow?.Update(time.Now, views, boot.State == BootState.Running || AppRestart.IsRequested) ?? double.PositiveInfinity;
+        wake = Math.Min(Math.Min(Math.Min(wake, views.NextWake), boot.NextWake), quitAt);
 #if NX_HOTRELOAD
         wake = Math.Min(wake, reload?.NextWake ?? double.PositiveInfinity);
 #endif
+        if (AppRestart.IsRequested)
+        {
+            wake = time.Now;
+        }
+
         if (!double.IsPositiveInfinity(wake))
         {
             AppFrame.WakeAt(wake);
@@ -222,9 +322,23 @@ internal struct DemoApp : IApp
         }
     }
 
-#if NX_HOTRELOAD
-    private static AppHotReload? reload;
-#endif
+    private static void OnSignal(in AppSignal s)
+    {
+        if (external != null)
+        {
+            NxUtil.Log("appdemo: signal " + UiNames.Get(s.Id));
+            return;
+        }
+
+        if (s.Id == Signals.Restart)
+        {
+            AppRestart.Request(RestartReason.User);
+        }
+        else
+        {
+            WorldPage.Signal(views, s);
+        }
+    }
 
     /// <summary>NX_SECONDS: quit after this time (a limit for scripted runs).</summary>
     private static double quitAt = double.PositiveInfinity;
