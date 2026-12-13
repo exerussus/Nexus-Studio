@@ -3,6 +3,16 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.17.0] — 2026-12-13
+
+### Добавлено
+- Команды (`src/AppCore.Commands`): `CommandSpec` с аргументами (позиционные, опции, флаги, остаток строки), флаги `ReadOnly`, `Long`, `Confirm`, `Idempotent`; `CommandCall` с текстом, `Data`, артефактами, фазами и продолжениями, которые опрашиваются до готовности; `CommandRegistry` (проверка аргументов, `help`, каталог, схемы входа для MCP); `Batch` в формате efc (ссылки `${шаг.путь}`, `expect`, `always`, `onError`, пределы шагов); коды выхода и причины efc.
+- Хост проекта `nexus` (`src/Host`, NativeAOT): один процесс на проект отдаёт одни и те же команды через командную строку, локальный HTTP API с токеном, файловый канал efc/1 в `.nexus/efc` (отмена, пакеты с шагами, артефакты) и MCP по stdio (список инструментов следует за подключёнными играми). Команды задач (`task.list`, `task.run`), Android-устройств (`device.list`, `device.use`, `apk.install`, `app.start`, `app.stop`, `app.meminfo`, `logcat`, `device.screen`) и игр (`game.list`, `game.launch`, `game.attach`, `game.detach`; вышедшая или замолчавшая игра отключается сама). На Windows `nexus start` выходит из job-объекта запустившего. Задачи `host.win`, `host.start`, `host.stop`.
+- Мост игры (`src/AppCore.Bridge`, `-p:NxBridge=true`): TCP-сервер на loopback внутри игры, вызовы на главном потоке между обновлениями; команды `game.status`, `game.ready`, `game.logs`, `game.counts`, `ui.tree`, `ui.find`, `ui.inspect`, `ui.text`, `ui.click`, `ui.type`, `ui.set`, `ui.shot`, `views.state`, `views.page`, `views.popup`, `views.back`, `views.error`, `app.restart`, `app.quit`. Хост, подключившись, добавляет их как свои; на Android находит игру в logcat и пробрасывает порт.
+- Нативное ядро: снимок кадра `nx_capture_request` / `nx_capture_take` (D3D11 и GLES), `NxUtil.Listener` для лога.
+- Демо приложения: сборка с мостом (`appdemo.win.bridge`, `appdemo.android.bridge`; APK получает разрешение `INTERNET`) и пакеты гейта `samples/AppDemo/flows/gate.batch.json` и `gate.android.batch.json` (задачи `gate.cli`, `gate.cli.android`).
+- Документация: [host.md](docs/ru/host.md).
+
 ## [0.16.0] — 2026-12-13
 
 ### Добавлено

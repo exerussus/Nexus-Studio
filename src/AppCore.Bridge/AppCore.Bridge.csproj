@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game bridge: a running game's commands (UI tree, clicks, screenshots, navigation, restart, logs) for the
+       host and agents. Development builds only: an app references it under its own switch (NX_BRIDGE). -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.Bridge</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Bridge</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore.Commands/AppCore.Commands.csproj" />
+    <ProjectReference Include="../AppCore/AppCore.csproj" />
+    <ProjectReference Include="../AppCore.Views/AppCore.Views.csproj" />
+  </ItemGroup>
+</Project>

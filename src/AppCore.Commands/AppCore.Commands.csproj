@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The command registry: every action of the engine's tools, the host and a running game, described once and
+       reached through any transport (CLI, HTTP, efc, MCP, the game bridge). No engine dependencies. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.Commands</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Commands</AssemblyName>
+  </PropertyGroup>
+</Project>

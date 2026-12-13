@@ -1,0 +1,192 @@
+# Host, commands and the game bridge
+
+The host `nexus` is one process per project. It keeps a registry of commands and serves it to people and agents on
+every transport at once: the command line, a local HTTP API, an efc/1 file channel and MCP. A running game with the
+bridge adds its own commands to the host's registry, so an agent drives the game the same way it drives the build.
+
+```
+nexus (CLI) ─┐                     ┌─ task.run, apk.install, app.start, logcat, device.screen …
+HTTP API ────┼─▶ host (registry) ──┤
+efc channel ─┤                     └─ game.*, ui.*, views.*, app.* ──▶ bridge (TCP, loopback) ──▶ game
+MCP (stdio) ─┘
+```
+
+## Parts
+
+| Part | Path | What |
+| --- | --- | --- |
+| Commands | `src/AppCore.Commands/` | `CommandSpec`, `CommandCall`, `CommandRegistry`, `CommandResult`, `Batch`, exit codes; no engine dependencies |
+| Bridge | `src/AppCore.Bridge/` | `GameBridge` (TCP server inside the game), the game's commands, `Png` |
+| Host | `src/Host/` | the `nexus` program: registry, calls, transports, games, host commands |
+
+## Exit codes
+
+The same on every transport; clients branch on the code and on `reason`, never on the text.
+
+| Code | Meaning | | Code | Meaning |
+| --- | --- | --- | --- | --- |
+| 0 | ok | | 7 | cancelled |
+| 1 | failed | | 8 | denied (no rights, the human did not confirm) |
+| 2 | bad arguments | | 10 | no server (the host is not running) |
+| 3 | no such command | | 11 | ambiguous target |
+| 4 | crashed, or the server restarted | | 12 | no target (no game attached, the game does not answer) |
+| 5 | time is up (the call may still run) | | 13 | the server is silent |
+| 6 | busy | | | |
+
+Codes 10 and 13 belong to clients: a command reports a missing game with 12 and `reason: "no-game"`.
+
+## Running the host
+
+```
+nexus start                 start the host for the project in the current folder (returns at once)
+nexus <command> [args…]     call a command; the host is started when it is not running
+nexus help [command]        commands and their arguments
+nexus --json <command> …    the whole result as JSON
+nexus --no-wait <command>   print the call id and return; nexus wait <id> for the result
+nexus batch <file.json>     several commands in one call (see Batches)
+nexus mcp                   MCP server on stdio
+nexus stop                  stop the host
+```
+
+Options before the command: `--project <folder>` (otherwise the folder with `nexus.tasks.json` or `.nexus` above the
+current one), `--json`, `--no-wait`, `--wait <s>`, `--log` (the host's output to `.nexus/host.log`). The host keeps
+its state in `.nexus/` (git-ignored): `host.json` (port, token, pid), `artifacts/`, `efc/`, `host.log`.
+
+On Windows `nexus start` breaks away from the job of the process that started it, so a task runner that waits for
+its children does not wait for the host.
+
+Tasks: `host.win` (publishes `artifacts/host/nexus.exe`), `host.start`, `host.stop`.
+
+## Host commands
+
+| Command | What |
+| --- | --- |
+| `ping`, `host.status`, `host.stop` | the host itself |
+| `task.list`, `task.run <name>` | tasks of `nexus.tasks.json` with the toolchain's environment |
+| `device.list`, `device.use <id>` | Android devices; the device the commands use without `--device` |
+| `apk.install <apk>`, `app.start <package> [--cold]`, `app.stop`, `app.meminfo`, `logcat [--pkg] [--last]`, `device.screen` | the device (adb from the toolchain) |
+| `game.list`, `game.launch <exe> [--env K=V] [--wait s]`, `game.attach [pid] [--android <package>] [--wait s]`, `game.detach [id] [--all]` | games with a bridge |
+| `trash.clean` | empties the efc channel's trash |
+
+A command that needs a person's yes (flag `Confirm`) asks in a window on Windows; elsewhere it needs
+`NEXUS_CONFIRM=yes` in the host's environment. Files a command returns (screenshots) are artifacts: kept in
+`.nexus/artifacts/` for 30 minutes and given by path.
+
+## Transports
+
+**HTTP.** `127.0.0.1`, the port and the token in `.nexus/host.json`, header `Authorization: Bearer <token>`.
+
+| Request | What |
+| --- | --- |
+| `GET /v1/commands` | the catalog: names, summaries, arguments, flags |
+| `POST /v1/call` `{command, args, wait, timeout, from}` | a call; with `wait` the answer is the result, otherwise the id |
+| `POST /v1/batch` `{batch, onError, …}` | a batch |
+| `GET /v1/calls/<id>?wait=<s>` | the state of a call (`running`, `waiting`, `done`), its phase, progress, questions and result |
+| `POST /v1/calls/<id>/cancel` | cancel |
+
+**efc/1.** The channel is `.nexus/efc`; `.efc-channels.json` in the project root names it, so `efc list` finds it.
+Features: `cancel`, `batch`, `steps`, `artifacts`; artifacts come as project paths. An agent in a VM with the project
+folder mounted calls the host without network:
+
+```
+efc --channel "<project>/.nexus/efc" call help
+efc --channel "<project>/.nexus/efc" batch samples/AppDemo/flows/gate.batch.json
+```
+
+**MCP.** `nexus mcp` speaks JSON-RPC on stdio: `tools/list` gives every command as a tool (dots become `_`, the
+arguments as an input schema, `readOnlyHint` for commands that change nothing), `tools/call` answers with the text
+and, for PNG artifacts, the image. When a game attaches or goes away the tool list changes and the server sends
+`notifications/tools/list_changed`.
+
+## Batches
+
+The efc format: steps run in order, each can read the results of the earlier ones and check its own.
+
+```json
+{ "onError": "stop", "batch": [
+  { "id": "launch", "command": "game.launch", "args": ["artifacts/appdemo/win-x64-bridge/appdemo.exe"] },
+  { "id": "ready",  "command": "game.ready" },
+  { "id": "gold",   "command": "ui.text", "args": ["gold"], "expect": { "data": { "text": "Gold: 10" } } },
+  { "id": "before", "command": "game.counts" },
+  { "id": "again",  "command": "app.restart" },
+  { "id": "after",  "command": "game.counts", "expect": { "data": { "textures": "${before.textures}" } } },
+  { "id": "quit",   "command": "app.quit", "always": true } ] }
+```
+
+`${step.path}` reads the `data` of an earlier step (also `exitCode`, `output`, `ok`); a value made of one reference
+keeps its type. `expect` takes `exit`, `output`, `notOutput`, `data`. `always` runs after a failure or a cancel.
+`onError` and `timeout` work per step. The result has `items[]` with `status` (`ok`, `failed`, `skipped`,
+`cancelled`) and `exitCode` for every step.
+
+## Writing commands
+
+```csharp
+registry.Add(new CommandSpec
+{
+    Name = "math.add",
+    Summary = "Adds numbers",
+    Args = new[] { CommandArg.Pos("a", "first"), CommandArg.Pos("b", "second"), CommandArg.Flag("--round", "round the sum") },
+    Flags = CommandFlags.ReadOnly,
+    Handler = c =>
+    {
+        double sum = c.Number("a") + c.Number("b");
+        c.Data["sum"] = c.Flag("--round") ? Math.Round(sum) : sum;
+        c.Out.Append(sum).Append('\n');
+    },
+});
+```
+
+- A name is lower-case words with dots: `ui.click`, `app.restart`.
+- Arguments are positional (`Pos`, optional with `required: false`), options (`Opt`, with `ArgKind`) and flags;
+  `Rest` takes the rest of the line. The registry checks them before the handler runs (code 2).
+- `Out` is the text for a person; `Data` is the result for a program; `Artifacts` are files.
+- `Fail(code, error, reason)` ends the call with a failure; an exception becomes code 4.
+- Flags: `ReadOnly` (changes nothing), `Long`, `Confirm` (asks a person first), `Idempotent`.
+- A command that must wait for something (a frame, a restart) sets a continuation: `c.Continue(call => done)`; the
+  registry polls it until it returns `true`. In a game it is polled once per update, so the game keeps running.
+
+## The game bridge
+
+A game built with `-p:NxBridge=true` (define `NX_BRIDGE`) opens a TCP server on `127.0.0.1` (port `NX_BRIDGE_PORT`
+or a free one; `NX_BRIDGE=0` turns it off), prints a line `NXBRIDGE {"app","pid","port","token"}` to its log and, on
+a desktop, writes `%LOCALAPPDATA%/NexusStudio/games/<pid>.json`. A request is one JSON line
+`{token, command, args, timeout}`; the call runs on the game's main thread between updates.
+
+```csharp
+GameBridge.Start("appdemo");            // before the loop
+GameBridge.Target.Surface = surface;   // what the commands look at
+GameBridge.Target.Views = views;
+GameBridge.Target.Boot = boot;
+// in OnUpdate:
+GameBridge.Update(); wake = Math.Min(wake, GameBridge.NextWake);
+// in OnFrame, after the frame was submitted:
+GameBridge.AfterFrame();
+GameBridge.Stop();                      // after the loop
+```
+
+Without the define nothing of the bridge is compiled in (the app demo: 3.82 MB without it, 4.68 MB with it).
+On Android the bridge build adds the `INTERNET` permission to the manifest; the host finds the game by its line in
+logcat and forwards a local port with `adb forward`.
+
+The game's commands:
+
+| Command | What |
+| --- | --- |
+| `game.status`, `game.ready [--timeout s]` | the game's state; wait until nothing is booting, restarting or switching pages |
+| `game.logs [--last N] [--since line] [--grep text] [--errors]` | the game's log (the last 2000 lines are kept; `data.next` is the line to continue from) |
+| `game.counts` | event readers, textures, surfaces, managed bytes, restarts: for a leak check around a restart |
+| `ui.tree [--from name] [--depth N] [--all]`, `ui.find <query>`, `ui.inspect <name>` | the element tree |
+| `ui.text <name>`, `ui.click <name>`, `ui.type <name> <text…> [--clear]`, `ui.set <name> [--text] [--add-class] [--remove-class] [--style]` | read and act on elements |
+| `ui.shot` | a PNG of the next frame |
+| `views.state`, `views.page <id> [--screen]`, `views.popup <id>`, `views.back`, `views.error <text>` | navigation |
+| `app.restart [--reason]`, `app.quit` | restart in the same process (waits for the boot), quit |
+
+A click presses and releases the pointer at the middle of the element and waits two updates, so the handlers have
+run when it answers. The host adds `--game <id>` to each of them when several games are attached.
+
+## Gate of the app demo
+
+`samples/AppDemo/flows/gate.batch.json` (Windows) and `gate.android.batch.json` (the phone) start the demo, enter the
+world, take the bonus, read the gold, take a screenshot, restart and compare the counts before and after, and check
+that the log has no errors. Tasks `gate.cli` and `gate.cli.android` run them through `nexus batch`; through efc:
+`efc --channel <project>/.nexus/efc batch samples/AppDemo/flows/gate.batch.json`.

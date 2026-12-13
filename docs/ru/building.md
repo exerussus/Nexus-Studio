@@ -14,6 +14,9 @@
 | Упаковщик APK | `tools/ApkBuild/` | .NET 11 |
 | Инструмент UI-ассетов `nexus-ui` (check, pack, pack-app, kern, gen) | `tools/UiTool/` | .NET 11, NativeAOT |
 | Снимки UI `nexus-uishot` (Windows) | `tools/UiShot/` | .NET 11, NativeAOT |
+| Команды (реестр, пакеты) | `src/AppCore.Commands/` | .NET 11 |
+| Мост игры | `src/AppCore.Bridge/` | .NET 11 |
+| Хост проекта `nexus` | `src/Host/` | .NET 11, NativeAOT |
 
 SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
 
@@ -59,7 +62,13 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 
 Так же можно гонять экраны другого проекта: папка с его деревом `Assets/` (с `Assets/App/app.json`), `app.rsp` (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `--host-type`, по одному на строку) и `flow.txt`. На Windows — `NX_APP=<папка>` (задача `appdemo.external.win` берёт `artifacts/appgate`); для Android `-p:NxApp=<папка>` собирает `artifacts/appdemo/nexus-appdemo-external.apk` (`appdemo.external`).
 
+С `-p:NxBridge=true` демо несёт мост игры: задачи `appdemo.win.bridge` (`artifacts/appdemo/win-x64-bridge`) и `appdemo.android.bridge` (`nexus-appdemo-bridge.apk`). Тогда хост управляет им командами ([host.md](host.md)); `gate.cli` и `gate.cli.android` гоняют пакеты гейта.
+
 Горячая перезагрузка: `appdemo.win.dev` собирает с `-p:NxHotReload=true`; запущенное с `NX_HOTRELOAD=samples/AppDemo`, демо читает экраны из исходников и показывает сохранённые правки на ходу (`appdemo.reload`).
+
+## Хост
+
+`host.win` публикует `artifacts/host/nexus.exe`; `host.start` запускает его для проекта, `host.stop` останавливает. Что он отдаёт и как его звать: [host.md](host.md).
 
 ## Шрифты
 

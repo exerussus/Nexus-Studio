@@ -547,6 +547,100 @@
         "NX_SECONDS": "20"
       },
       "timeout": 60
+    },
+    "host.win": {
+      "summary": "Publish the Nexus host and CLI (nexus.exe, NativeAOT) into artifacts/host",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "src/Host/Host.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/host",
+        "--nologo"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/host/nexus.exe"
+      ]
+    },
+    "host.start": {
+      "summary": "Start the Nexus host of this project in the background (efc channel .nexus/efc, HTTP on localhost)",
+      "program": "artifacts/host/nexus.exe",
+      "args": [
+        "start"
+      ],
+      "timeout": 60
+    },
+    "host.stop": {
+      "summary": "Stop the Nexus host of this project",
+      "program": "artifacts/host/nexus.exe",
+      "args": [
+        "stop"
+      ],
+      "timeout": 60
+    },
+    "appdemo.win.bridge": {
+      "summary": "Publish the app demo for Windows x64 with the game bridge (NxBridge) into artifacts/appdemo/win-x64-bridge",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/appdemo/win-x64-bridge",
+        "--nologo",
+        "-p:NxBridge=true"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/appdemo/win-x64-bridge/appdemo.exe"
+      ]
+    },
+    "appdemo.android.bridge": {
+      "summary": "The Android app demo with the game bridge (NxBridge): artifacts/appdemo/nexus-appdemo-bridge.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/appdemo/android-arm64",
+        "--nologo",
+        "-p:NxBridge=true",
+        "-p:NxApkName=nexus-appdemo-bridge.apk"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/appdemo/nexus-appdemo-bridge.apk"
+      ]
+    },
+    "gate.cli": {
+      "summary": "Stage 4 gate through the CLI: nexus batch samples/AppDemo/flows/gate.batch.json (Windows app demo with the bridge)",
+      "program": "artifacts/host/nexus.exe",
+      "args": [
+        "batch",
+        "samples/AppDemo/flows/gate.batch.json"
+      ],
+      "timeout": 300
+    },
+    "gate.cli.android": {
+      "summary": "Stage 4 gate on the phone through the CLI: nexus batch samples/AppDemo/flows/gate.android.batch.json",
+      "program": "artifacts/host/nexus.exe",
+      "args": [
+        "batch",
+        "samples/AppDemo/flows/gate.android.batch.json"
+      ],
+      "timeout": 600
     }
   }
 }

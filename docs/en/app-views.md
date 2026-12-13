@@ -228,3 +228,10 @@ AppFrame.WakeAt(reload.NextWake);
 The watcher runs on its own thread and only wakes the loop; the work is done in `Apply`, once the folder has been quiet for 0.1 s. Create it only in development builds: an app that never references it does not ship it. Element indices the app kept itself are stale after a rebuild; the generated `E` is bound again.
 
 Problems found while working (a missing layout, a missing host, unknown element types in a layout) go to `Problems`; the call returns false and nothing changes.
+
+## Driven by commands
+
+An app built with the game bridge (`-p:NxBridge=true`) gives the host its views: `views.state`, `views.page`,
+`views.popup`, `views.back`, `views.error`, the element commands `ui.*` and `app.restart`. Set
+`GameBridge.Target.Views` (and `Boot`, `Surface`) after the views are built and again after a restart. See
+[host.md](host.md#the-game-bridge).

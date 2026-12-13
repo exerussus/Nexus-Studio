@@ -14,6 +14,9 @@ Run [setup](setup.md) first: it installs everything below into your user folder.
 | APK packer | `tools/ApkBuild/` | .NET 11 |
 | UI asset tool `nexus-ui` (check, pack, pack-app, kern, gen) | `tools/UiTool/` | .NET 11, NativeAOT |
 | UI screenshots `nexus-uishot` (Windows) | `tools/UiShot/` | .NET 11, NativeAOT |
+| Commands (registry, batches) | `src/AppCore.Commands/` | .NET 11 |
+| Game bridge | `src/AppCore.Bridge/` | .NET 11 |
+| Project host `nexus` | `src/Host/` | .NET 11, NativeAOT |
 
 SDL and sokol are fetched by CMake at pinned versions into `build/native/<preset>/_deps`. Shaders in `native/shaders/*.glsl` are compiled by sokol-shdc during the build. The CMake build writes `build/native/<preset>/nx_link.props`, which tells the .NET build what to link.
 
@@ -59,7 +62,13 @@ A flow walks the screens and measures them: one step per line — `wait <s>`, `p
 
 Another project's screens can be driven the same way: a folder with its `Assets/` tree (with `Assets/App/app.json`), an `app.rsp` (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `--host-type`, one per line) and a `flow.txt`. On Windows `NX_APP=<folder>` (task `appdemo.external.win` uses `artifacts/appgate`); for Android `-p:NxApp=<folder>` packs `artifacts/appdemo/nexus-appdemo-external.apk` (`appdemo.external`).
 
+With `-p:NxBridge=true` the demo carries the game bridge: tasks `appdemo.win.bridge` (`artifacts/appdemo/win-x64-bridge`) and `appdemo.android.bridge` (`nexus-appdemo-bridge.apk`). The host then drives it by commands ([host.md](host.md)); `gate.cli` and `gate.cli.android` run the gate batches.
+
 Hot reload: `appdemo.win.dev` builds with `-p:NxHotReload=true`; started with `NX_HOTRELOAD=samples/AppDemo` it reads the screens from the sources and shows saved changes while it runs (`appdemo.reload`).
+
+## Host
+
+`host.win` publishes `artifacts/host/nexus.exe`; `host.start` starts it for the project, `host.stop` stops it. What it serves and how to call it: [host.md](host.md).
 
 ## Fonts
 

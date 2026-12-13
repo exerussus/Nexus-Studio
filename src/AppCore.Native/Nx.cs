@@ -246,6 +246,14 @@ public static unsafe partial class Nx
     [LibraryImport(Lib, EntryPoint = "nx_log")]
     public static partial void Log(byte* message);
 
+    /// <summary>Reads the next frame drawn into memory; <see cref="CaptureTake"/> gives it once it is ready.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_capture_request")]
+    public static partial void CaptureRequest();
+
+    /// <summary>The frame asked for: RGBA, top row first, freed with <see cref="Free"/>; null until it is ready.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_capture_take")]
+    public static partial void* CaptureTake(int* width, int* height);
+
     [LibraryImport(Lib, EntryPoint = "nx_capture")]
     public static partial int Capture(byte* path);
 }

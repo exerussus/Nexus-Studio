@@ -188,6 +188,10 @@ NX_API void nx_clipboard_set(const char* utf8);
 NX_API void nx_log(const char* message);
 /* Saves the next drawn frame as BMP (for automated checks). 0 if the request was taken. */
 NX_API int32_t nx_capture(const char* path);
+/* reads the next frame drawn into memory (all backends); nx_capture_take gives it once ready:
+   RGBA, top row first, free with nx_free; NULL until then */
+NX_API void nx_capture_request(void);
+NX_API void* nx_capture_take(int32_t* width, int32_t* height);
 
 #ifdef __cplusplus
 }

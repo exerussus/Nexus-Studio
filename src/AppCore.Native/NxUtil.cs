@@ -14,8 +14,12 @@ public static unsafe class NxUtil
         return b;
     }
 
+    /// <summary>Also gets every line logged (dev tools: the game bridge keeps the last ones). Main thread.</summary>
+    public static Action<string>? Listener;
+
     public static void Log(string message)
     {
+        Listener?.Invoke(message);
         fixed (byte* p = Utf8(message))
         {
             Nx.Log(p);

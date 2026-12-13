@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    nexus: the project host and its client. `nexus serve` runs the host of a project: the command registry (tasks,
+    Android, running games through their bridges) on HTTP (localhost), an efc/1 channel (.nexus/efc) and MCP (`nexus
+    mcp`). Any other `nexus <command>` calls the running host (and starts it when needed).
+    Publish: dotnet publish src/Host -c Release -r win-x64 -o artifacts/host
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>nexus</AssemblyName>
+    <RootNamespace>NexusStudio.Host</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore.Commands/AppCore.Commands.csproj" />
+  </ItemGroup>
+</Project>

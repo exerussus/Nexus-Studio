@@ -23,6 +23,8 @@
     <NxAppPack Condition="'$(NxAppPack)' == ''">true</NxAppPack>
     <!-- hot reload of the screens (NX_HOTRELOAD=<project folder>): desktop development builds only; -p:NxHotReload=true -->
     <DefineConstants Condition="'$(NxHotReload)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">$(DefineConstants);NX_HOTRELOAD</DefineConstants>
+    <!-- the game bridge (host, agents: UI tree, clicks, screenshots, restart); development builds only; -p:NxBridge=true -->
+    <DefineConstants Condition="'$(NxBridge)' == 'true'">$(DefineConstants);NX_BRIDGE</DefineConstants>
   </PropertyGroup>
 
   <!--
@@ -52,6 +54,7 @@
     <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
     <ProjectReference Include="../../src/AppCore/AppCore.csproj" />
     <ProjectReference Include="../../src/AppCore.Views/AppCore.Views.csproj" />
+    <ProjectReference Include="../../src/AppCore.Bridge/AppCore.Bridge.csproj" Condition="'$(NxBridge)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -98,7 +101,14 @@
       <NxApkOut Condition="'$(NxApkName)' != ''">$(MSBuildThisFileDirectory)../../artifacts/appdemo/$(NxApkName)</NxApkOut>
       <NxApkTool>$(MSBuildThisFileDirectory)../../tools/ApkBuild/ApkBuild.csproj</NxApkTool>
     </PropertyGroup>
-    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(MSBuildThisFileDirectory)android/AndroidManifest.xml&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.rgba=assets/font.rgba&quot; @(NxAppAsset->'--asset &quot;%(FullPath)=Assets/%(RecursiveDir)%(Filename)%(Extension)&quot;', ' ') @(NxAppExtra->'--asset &quot;%(FullPath)=%(Name)&quot;', ' ') --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
+    <!-- a bridge listens on a loopback socket: Android wants the INTERNET permission for any socket -->
+    <PropertyGroup>
+      <NxManifest>$(MSBuildThisFileDirectory)android/AndroidManifest.xml</NxManifest>
+      <NxManifestText Condition="'$(NxBridge)' == 'true'">$([System.IO.File]::ReadAllText('$(NxManifest)').Replace('&lt;uses-feature android:glEsVersion', '&lt;uses-permission android:name="android.permission.INTERNET" /&gt;&#10;    &lt;uses-feature android:glEsVersion'))</NxManifestText>
+      <NxManifest Condition="'$(NxBridge)' == 'true'">$(IntermediateOutputPath)AndroidManifest.bridge.xml</NxManifest>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(NxBridge)' == 'true'" File="$(NxManifest)" Lines="$(NxManifestText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(NxManifest)&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.json=assets/font.json&quot; --asset &quot;$(MSBuildThisFileDirectory)../Prototype/assets/font.rgba=assets/font.rgba&quot; @(NxAppAsset->'--asset &quot;%(FullPath)=Assets/%(RecursiveDir)%(Filename)%(Extension)&quot;', ' ') @(NxAppExtra->'--asset &quot;%(FullPath)=%(Name)&quot;', ' ') --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
   </Target>
 
   <Import Project="../../src/AppCore.Views/build/AppViews.targets" />

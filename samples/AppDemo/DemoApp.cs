@@ -5,6 +5,9 @@ using NexusStudio.AppCore;
 using NexusStudio.AppCore.Native;
 using NexusStudio.AppCore.Ui;
 using NexusStudio.AppCore.Views;
+#if NX_BRIDGE
+using NexusStudio.AppCore.Bridge;
+#endif
 
 namespace NexusStudio.AppDemo;
 
@@ -93,8 +96,14 @@ internal struct DemoApp : IApp
             quitAt = seconds;
         }
 
+#if NX_BRIDGE
+        GameBridge.Start("appdemo");
+#endif
         var app = new DemoApp();
         AppLoop.Run(ref app, new Vector4(0, 0, 0, 1));
+#if NX_BRIDGE
+        GameBridge.Stop();
+#endif
         return 0;
     }
 
@@ -148,6 +157,11 @@ internal struct DemoApp : IApp
         Boot.Add(boot);
         boot.Start();
         reported = 0;
+#if NX_BRIDGE
+        GameBridge.Target.Surface = surface;
+        GameBridge.Target.Views = views;
+        GameBridge.Target.Boot = boot;
+#endif
 #if NX_HOTRELOAD
         if (watch != null)
         {
@@ -271,6 +285,10 @@ internal struct DemoApp : IApp
 #if NX_HOTRELOAD
         wake = Math.Min(wake, reload?.NextWake ?? double.PositiveInfinity);
 #endif
+#if NX_BRIDGE
+        GameBridge.Update();
+        wake = Math.Min(wake, GameBridge.NextWake);
+#endif
         if (AppRestart.IsRequested)
         {
             wake = time.Now;
@@ -296,6 +314,9 @@ internal struct DemoApp : IApp
 
             flow.Shot = null;
         }
+#if NX_BRIDGE
+        GameBridge.AfterFrame();
+#endif
     }
 
     public void OnSuspend()

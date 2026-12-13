@@ -70,7 +70,10 @@ static struct {
     int texture_live;
     nx_mesh meshes[NX_MAX_MESHES];
     int mesh_count;
-    char capture_path[512];  /* taken after the next frame is drawn, before it is presented */
+    char capture_path[512];
+    bool capture_wanted;
+    unsigned char* capture_pixels;
+    int capture_w, capture_h;  /* taken after the next frame is drawn, before it is presented */
 } nx;
 
 /* ------------------------------------------------------------------ logging */
@@ -191,6 +194,43 @@ static void nx_device_shutdown(void) {
     nx.swapchain = NULL; nx.context = NULL; nx.device = NULL;
 }
 
+/* the frame just drawn as RGBA rows, top row first (malloc'd; NULL on failure) */
+static unsigned char* nx_read_pixels(int* out_w, int* out_h) {
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(nx.color_tex, &desc);
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    desc.MiscFlags = 0;
+    ID3D11Texture2D* staging = NULL;
+    if (FAILED(ID3D11Device_CreateTexture2D(nx.device, &desc, NULL, &staging))) return NULL;
+    ID3D11DeviceContext_CopyResource(nx.context, (ID3D11Resource*)staging, (ID3D11Resource*)nx.color_tex);
+    D3D11_MAPPED_SUBRESOURCE m;
+    unsigned char* out = NULL;
+    if (SUCCEEDED(ID3D11DeviceContext_Map(nx.context, (ID3D11Resource*)staging, 0, D3D11_MAP_READ, 0, &m))) {
+        int w = (int)desc.Width, h = (int)desc.Height;
+        out = (unsigned char*)SDL_malloc((size_t)w * (size_t)h * 4);
+        if (out) {
+            bool bgra = desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM || desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+            for (int y = 0; y < h; y++) {
+                const unsigned char* src = (const unsigned char*)m.pData + (size_t)y * m.RowPitch;
+                unsigned char* dst = out + (size_t)y * (size_t)w * 4;
+                for (int x = 0; x < w; x++) {
+                    dst[x * 4 + 0] = src[x * 4 + (bgra ? 2 : 0)];
+                    dst[x * 4 + 1] = src[x * 4 + 1];
+                    dst[x * 4 + 2] = src[x * 4 + (bgra ? 0 : 2)];
+                    dst[x * 4 + 3] = 255;
+                }
+            }
+            *out_w = w;
+            *out_h = h;
+        }
+        ID3D11DeviceContext_Unmap(nx.context, (ID3D11Resource*)staging, 0);
+    }
+    ID3D11Texture2D_Release(staging);
+    return out;
+}
+
 static int nx_capture_impl(const char* path) {
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D_GetDesc(nx.color_tex, &desc);
@@ -250,9 +290,30 @@ static void nx_device_shutdown(void) {
     nx.gl = NULL;
 }
 
+static unsigned char* nx_read_pixels(int* out_w, int* out_h) {
+    int w = nx.width, h = nx.height;
+    if (w <= 0 || h <= 0) return NULL;
+    size_t row = (size_t)w * 4;
+    unsigned char* out = (unsigned char*)SDL_malloc(row * (size_t)h);
+    unsigned char* tmp = (unsigned char*)SDL_malloc(row);
+    if (!out || !tmp) { SDL_free(out); SDL_free(tmp); return NULL; }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, out);
+    for (int y = 0; y < h / 2; y++) { /* GL rows start at the bottom */
+        unsigned char* a = out + (size_t)y * row;
+        unsigned char* b = out + (size_t)(h - 1 - y) * row;
+        memcpy(tmp, a, row); memcpy(a, b, row); memcpy(b, tmp, row);
+    }
+    SDL_free(tmp);
+    *out_w = w;
+    *out_h = h;
+    return out;
+}
+
 static int nx_capture_impl(const char* path) {
     (void)path;
-    return 1; /* not needed on GL yet */
+    return 1; /* BMP files: desktop only; nx_capture_request works everywhere */
 }
 #endif
 
@@ -795,11 +856,30 @@ void nx_frame(const nx_frame_desc* f) {
 
     sg_end_pass();
     sg_commit();
+    if (nx.capture_wanted) {
+        nx.capture_wanted = false;
+        SDL_free(nx.capture_pixels);
+        nx.capture_pixels = nx_read_pixels(&nx.capture_w, &nx.capture_h);
+    }
     if (nx.capture_path[0]) {
         if (nx_capture_impl(nx.capture_path) != 0) SDL_Log("nx: capture to %s failed", nx.capture_path);
         nx.capture_path[0] = 0;
     }
     nx_present();
+}
+
+void nx_capture_request(void) {
+    if (nx.ready) nx.capture_wanted = true;
+}
+
+void* nx_capture_take(int32_t* width, int32_t* height) {
+    void* p = nx.capture_pixels;
+    if (p) {
+        if (width) *width = nx.capture_w;
+        if (height) *height = nx.capture_h;
+    }
+    nx.capture_pixels = NULL;
+    return p;
 }
 
 int32_t nx_capture(const char* path) {

@@ -3,6 +3,16 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.17.0] — 2026-12-13
+
+### Added
+- Commands (`src/AppCore.Commands`): `CommandSpec` with arguments (positional, options, flags, rest), flags `ReadOnly`, `Long`, `Confirm`, `Idempotent`; `CommandCall` with text output, `Data`, artifacts, phases and continuations polled until done; `CommandRegistry` (checking arguments, `help`, a catalog, MCP input schemas); `Batch` in the efc format (`${step.path}` references, `expect`, `always`, `onError`, step timeouts); the efc exit codes and reasons.
+- Project host `nexus` (`src/Host`, NativeAOT): one process per project serving the same commands through the command line, a local HTTP API with a token, an efc/1 file channel in `.nexus/efc` (cancel, batches with steps, artifacts) and MCP on stdio (the tool list follows the attached games). Commands for tasks (`task.list`, `task.run`), Android devices (`device.list`, `device.use`, `apk.install`, `app.start`, `app.stop`, `app.meminfo`, `logcat`, `device.screen`) and games (`game.list`, `game.launch`, `game.attach`, `game.detach`; a game that quit or stopped answering is detached). `nexus start` breaks away from the starter's job on Windows. Tasks `host.win`, `host.start`, `host.stop`.
+- Game bridge (`src/AppCore.Bridge`, `-p:NxBridge=true`): a loopback TCP server in the game, calls on the main thread between updates; commands `game.status`, `game.ready`, `game.logs`, `game.counts`, `ui.tree`, `ui.find`, `ui.inspect`, `ui.text`, `ui.click`, `ui.type`, `ui.set`, `ui.shot`, `views.state`, `views.page`, `views.popup`, `views.back`, `views.error`, `app.restart`, `app.quit`. The host adds them as its own commands when it attaches; on Android it finds the game in logcat and forwards a port.
+- Native core: frame capture `nx_capture_request` / `nx_capture_take` (D3D11 and GLES), `NxUtil.Listener` for the log.
+- App demo: the bridge build (`appdemo.win.bridge`, `appdemo.android.bridge`; the APK gets the `INTERNET` permission) and the gate batches `samples/AppDemo/flows/gate.batch.json` and `gate.android.batch.json` (tasks `gate.cli`, `gate.cli.android`).
+- Docs: [host.md](docs/en/host.md).
+
 ## [0.16.0] — 2026-12-13
 
 ### Added

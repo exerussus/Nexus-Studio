@@ -1,0 +1,23 @@
+{
+  "onError": "stop",
+  "batch": [
+    { "id": "install", "command": "apk.install", "args": ["artifacts/appdemo/nexus-appdemo-bridge.apk"] },
+    { "id": "start", "command": "app.start", "args": ["nexusstudio.appdemo", "--cold"] },
+    { "id": "attach", "command": "game.attach", "args": ["--android", "nexusstudio.appdemo"] },
+    { "id": "boot", "command": "game.ready" },
+    { "id": "name", "command": "ui.type", "args": ["player", "Agent", "--clear"] },
+    { "id": "enter", "command": "ui.click", "args": ["enter"] },
+    { "id": "world", "command": "game.ready" },
+    { "id": "where", "command": "views.state", "expect": { "data": { "page": "world" } } },
+    { "id": "bonus", "command": "ui.click", "args": ["bonus"] },
+    { "id": "gold", "command": "ui.text", "args": ["gold"], "expect": { "data": { "text": "Gold: 10" } } },
+    { "id": "hello", "command": "ui.text", "args": ["greeting"], "expect": { "output": "Agent" } },
+    { "id": "shot", "command": "ui.shot" },
+    { "id": "before", "command": "game.counts" },
+    { "id": "restart", "command": "app.restart" },
+    { "id": "after", "command": "game.counts", "expect": { "data": { "eventReaders": "${before.eventReaders}", "textures": "${before.textures}", "surfaces": "${before.surfaces}", "restarts": 1 } } },
+    { "id": "login", "command": "views.state", "expect": { "data": { "page": "login" } } },
+    { "id": "logs", "command": "game.logs", "args": ["--errors"], "expect": { "data": { "rows": 0 } } },
+    { "id": "detach", "command": "game.detach", "always": true }
+  ]
+}
