@@ -28,6 +28,7 @@ internal static class Program
         ViewsTests.RegisterWatcher();
         ViewsTests.RegisterScreens();
         CommandsTests.Register();
+        AudioTests.Register();
 
         int failed = 0, ran = 0;
         foreach ((string name, Action body) in Tests)

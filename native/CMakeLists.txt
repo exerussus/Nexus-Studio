@@ -41,9 +41,11 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
 # the core needs only video and events: sound, vibration, gamepads, sensors and the rest come with their modules
-foreach(sub AUDIO JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
+option(NX_AUDIO "Audio module: SDL's audio and nx_audio (a native variant of its own, see CMakePresets.json)" OFF)
+foreach(sub JOYSTICK HAPTIC HIDAPI POWER SENSOR DIALOG TRAY)
     set(SDL_${sub} OFF CACHE BOOL "" FORCE)
 endforeach()
+set(SDL_AUDIO ${NX_AUDIO} CACHE BOOL "" FORCE)
 
 FetchContent_MakeAvailable(SDL3 sokol stb)
 if(ANDROID)
@@ -71,6 +73,15 @@ add_custom_target(nx_shaders DEPENDS ${NX_SHADER_HEADERS})
 # ---- the core ----
 add_library(nx_core STATIC src/nx_core.c src/nx_sokol.c src/nx_image.c)
 add_dependencies(nx_core nx_shaders)
+if(NX_AUDIO)
+    target_sources(nx_core PRIVATE src/nx_audio.c src/nx_vorbis.c)
+    # third-party code: its warnings are not ours
+    if(MSVC)
+        set_source_files_properties(src/nx_vorbis.c PROPERTIES COMPILE_OPTIONS "/W0")
+    else()
+        set_source_files_properties(src/nx_vorbis.c PROPERTIES COMPILE_OPTIONS "-w")
+    endif()
+endif()
 target_include_directories(nx_core
     PUBLIC include
     PRIVATE "${NX_SHADER_DIR}" "${sokol_SOURCE_DIR}" "${stb_SOURCE_DIR}" src)

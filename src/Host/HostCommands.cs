@@ -89,6 +89,14 @@ internal static class HostCommands
         });
         r.Add(new CommandSpec
         {
+            Name = "app.cpu",
+            Summary = "CPU an app uses over some seconds, in % of one core (from /proc/<pid>/stat)",
+            Args = new[] { CommandArg.Pos("package", "package name"), CommandArg.Opt("--seconds", "how long to measure (5)", ArgKind.Number), CommandArg.Opt("--device", "device id") },
+            Flags = CommandFlags.ReadOnly,
+            Handler = c => Cpu(c, h.Project),
+        });
+        r.Add(new CommandSpec
+        {
             Name = "device.wake",
             Summary = "Turn the device's screen on and take away a lock screen without a PIN (an app behind a dark screen is paused)",
             Args = new[] { CommandArg.Opt("--device", "device id") },
@@ -335,6 +343,54 @@ internal static class HostCommands
         }
 
         return r;
+    }
+
+    private static void Cpu(CommandCall c, Project p)
+    {
+        string? device = c.Get("--device");
+        double seconds = Math.Clamp(c.Number("--seconds", 5), 0.5, 120);
+        ProcessRunner.Result? pid = Adb(c, p, device, 30, "shell", "pidof", c.Text("package"));
+        if (pid == null)
+        {
+            c.Out.Clear();
+            c.Fail(Exit.Failed, c.Text("package") + " is not running", "not-running");
+            return;
+        }
+
+        string id = pid.Output.Trim().Split(' ')[0];
+        c.Out.Clear();
+        (long Ticks, double At)? Sample()
+        {
+            ProcessRunner.Result r = ProcessRunner.Run(p, p.Adb(), AdbBase(device).Concat(new[] { "shell", "cat", "/proc/" + id + "/stat" }), null, null, 30, c.Cancel);
+            double at = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+            // fields after the name (which may hold spaces): state is the 3rd field, utime the 14th, stime the 15th
+            int close = r.Output.LastIndexOf(')');
+            if (r.Code != 0 || close < 0)
+            {
+                return null;
+            }
+
+            string[] f = r.Output[(close + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return f.Length > 12 && long.TryParse(f[11], out long u) && long.TryParse(f[12], out long s2) ? (u + s2, at) : null;
+        }
+
+        var a = Sample();
+        Thread.Sleep(TimeSpan.FromSeconds(seconds));
+        var b = Sample();
+        if (a == null || b == null)
+        {
+            c.Fail(Exit.Failed, "cannot read /proc/" + id + "/stat", "no-stat");
+            return;
+        }
+
+        // USER_HZ is 100 on Android
+        double busy = (b.Value.Ticks - a.Value.Ticks) / 100.0;
+        double pct = busy / (b.Value.At - a.Value.At) * 100;
+        c.Data["pid"] = int.Parse(id, CultureInfo.InvariantCulture);
+        c.Data["cpuPercent"] = Math.Round(pct, 2);
+        c.Data["seconds"] = Math.Round(b.Value.At - a.Value.At, 2);
+        c.Out.Append(c.Text("package")).Append(": ").Append(pct.ToString("F2", CultureInfo.InvariantCulture)).Append(" % of a core over ")
+            .Append((b.Value.At - a.Value.At).ToString("F1", CultureInfo.InvariantCulture)).Append(" s\n");
     }
 
     private static void Wake(CommandCall c, Project p)

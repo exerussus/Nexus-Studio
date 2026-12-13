@@ -3,6 +3,20 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.20.0] — 2026-12-14
+
+### Добавлено
+- Модуль звука (`src/AppCore.Audio`, `-p:NxAudio=true`): звуковые события по ключам из `Assets/App/sounds.json` (поля как у SoundSettings AppCore: режимы custom/default/off, громкость события и клипа, разброс высоты, кулдаун, варианты без повторов подряд), клипы WAV и OGG Vorbis декодируются один раз при старте; `AppAudio.Play(int)` без выделений, ручки `Get(key)`, `Muted`, `MasterVolume`, `StopAll`; звуки интерфейса на клики, попапы и экраны ошибок — из событий ядра, без кода. Нативная часть (`nx_audio.c`) микширует потоками SDL, открывает устройство в своём потоке на первом звуке и закрывает после тишины: открытое устройство стоит 6 % ядра на телефоне, закрытое — ничего.
+- Нативные варианты ядра под модули: пресеты `win-x64-audio` и `android-arm64-audio` (`NX_AUDIO=ON`) собираются в `build/native/<rid>-audio`; задачи `native.win.audio`, `native.android.audio`.
+- `nexus-ui gen` пишет класс `Sounds` (константа на событие), если у приложения есть каталог звуков.
+- `Events<AppViewEvent>`: показана страница, открыт или закрыт попап, показан экран ошибки или критический.
+- Команды моста `audio.state`, `audio.list`, `audio.play`, `audio.mute`, `audio.keep`; команда хоста `app.cpu` (сколько % ядра тратит приложение на Android).
+- Демо: свои звуки (`make-sounds.py`), переключатель звука и громкость в попапе настроек, задачи `appdemo.win.audio`, `appdemo.android.audio`, `appdemo.android.audio.bridge`, пакеты `audio.batch.json` и `audio.android.batch.json`. APK со звуком 2,11 МБ (без — 1,99 МБ).
+- Документация: [audio.md](docs/ru/audio.md).
+
+### Исправлено
+- Картинки галереи (`frame.png`, `picture.png`) несли встроенный блок метаданных по 5,6 КБ; теперь это чистые PNG.
+
 ## [0.19.0] — 2026-12-14
 
 ### Добавлено

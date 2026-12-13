@@ -1,0 +1,21 @@
+{ "onError": "stop", "batch": [
+    {"id": "install", "command": "apk.install", "args": ["artifacts/appdemo/nexus-appdemo-audio-bridge.apk"]},
+    {"id": "wake", "command": "device.wake"},
+    {"id": "start", "command": "app.start", "args": ["nexusstudio.appdemo", "--cold"]},
+    {"id": "attach", "command": "game.attach", "args": ["--android", "nexusstudio.appdemo"]},
+    {"id": "boot", "command": "game.ready"},
+    {"id": "loaded", "command": "audio.state", "expect": {"data": {"enabled": true, "clips": 5, "played": 0, "problemCount": 0}}},
+    {"id": "open", "command": "views.popup", "args": ["settings"]},
+    {"id": "opened", "command": "audio.state", "expect": {"data": {"played": 1, "deviceOpen": true}}},
+    {"id": "back", "command": "views.back"},
+    {"id": "closed", "command": "audio.state", "expect": {"data": {"played": 2}}},
+    {"id": "bonus", "command": "audio.play", "args": ["game.bonus"], "expect": {"data": {"played": true}}},
+    {"id": "again", "command": "audio.play", "args": ["game.bonus"], "expect": {"data": {"played": false}}},
+    {"id": "mute", "command": "audio.mute", "args": ["on"]},
+    {"id": "muted", "command": "audio.play", "args": ["ui.error"], "expect": {"data": {"played": false}}},
+    {"id": "unmute", "command": "audio.mute", "args": ["off"]},
+    {"id": "default", "command": "audio.play", "args": ["ui.select"], "expect": {"data": {"played": true}}},
+    {"id": "count", "command": "audio.state", "expect": {"data": {"played": 4, "cooled": 1}}},
+    {"id": "logs", "command": "game.logs", "args": ["--errors"], "expect": {"data": {"rows": 0}}},
+    {"id": "detach", "command": "game.detach", "always": true}
+  ] }

@@ -3,6 +3,20 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.20.0] — 2026-12-14
+
+### Added
+- The audio module (`src/AppCore.Audio`, `-p:NxAudio=true`): sound events by key from `Assets/App/sounds.json` (fields as AppCore's SoundSettings: modes custom/default/off, volume per event and clip, pitch range, cooldown, variants that do not repeat), WAV and OGG Vorbis clips decoded once at start; `AppAudio.Play(int)` without allocations, `Get(key)` handles, `Muted`, `MasterVolume`, `StopAll`; UI sounds for clicks, popups and the error screens from the core's events, without code. Its native part (`nx_audio.c`) mixes through SDL audio streams, opens the device on a thread of its own on the first sound and closes it after silence: an open device costs 6 % of a core on a phone, a closed one nothing.
+- Native variants of the core per module: presets `win-x64-audio` and `android-arm64-audio` (`NX_AUDIO=ON`) build into `build/native/<rid>-audio`; tasks `native.win.audio`, `native.android.audio`.
+- `nexus-ui gen` writes a `Sounds` class (a constant per event) when the app has a sound catalog.
+- `Events<AppViewEvent>`: a page shown, a popup opened or closed, the error or critical screen shown.
+- Bridge commands `audio.state`, `audio.list`, `audio.play`, `audio.mute`, `audio.keep`; host command `app.cpu` (the % of a core an Android app uses).
+- App demo: sounds of its own (`make-sounds.py`), the settings popup's sound toggle and volume, tasks `appdemo.win.audio`, `appdemo.android.audio`, `appdemo.android.audio.bridge`, batches `audio.batch.json` and `audio.android.batch.json`. APK with sound 2.11 MB (without 1.99 MB).
+- Docs: [audio.md](docs/en/audio.md).
+
+### Fixed
+- The UI gallery's images (`frame.png`, `picture.png`) carried an embedded metadata chunk of 5.6 KB each; they are plain PNG files now.
+
 ## [0.19.0] — 2026-12-14
 
 ### Added

@@ -5,11 +5,18 @@
       "name": "win-x64",
       "displayName": "Windows x64 (D3D11)",
       "binaryDir": "${sourceDir}/../build/native/win-x64",
-      "architecture": { "value": "x64", "strategy": "set" },
+      "architecture": {
+        "value": "x64",
+        "strategy": "set"
+      },
       "cacheVariables": {
         "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
       },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
     },
     {
       "name": "android-arm64",
@@ -23,14 +30,98 @@
         "ANDROID_PLATFORM": "android-24",
         "ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES": "ON"
       }
+    },
+    {
+      "name": "win-x64-audio",
+      "inherits": "win-x64",
+      "displayName": "Windows x64 (D3D11) + audio",
+      "binaryDir": "${sourceDir}/../build/native/win-x64-audio",
+      "cacheVariables": {
+        "NX_AUDIO": "ON"
+      }
+    },
+    {
+      "name": "android-arm64-audio",
+      "inherits": "android-arm64",
+      "displayName": "Android arm64 (GLES3) + audio",
+      "binaryDir": "${sourceDir}/../build/native/android-arm64-audio",
+      "cacheVariables": {
+        "NX_AUDIO": "ON"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "win-x64", "configurePreset": "win-x64", "configuration": "Release" },
-    { "name": "android-arm64", "configurePreset": "android-arm64" }
+    {
+      "name": "win-x64",
+      "configurePreset": "win-x64",
+      "configuration": "Release"
+    },
+    {
+      "name": "android-arm64",
+      "configurePreset": "android-arm64"
+    },
+    {
+      "name": "win-x64-audio",
+      "configurePreset": "win-x64-audio",
+      "configuration": "Release"
+    },
+    {
+      "name": "android-arm64-audio",
+      "configurePreset": "android-arm64-audio"
+    }
   ],
   "workflowPresets": [
-    { "name": "win-x64", "steps": [ { "type": "configure", "name": "win-x64" }, { "type": "build", "name": "win-x64" } ] },
-    { "name": "android-arm64", "steps": [ { "type": "configure", "name": "android-arm64" }, { "type": "build", "name": "android-arm64" } ] }
+    {
+      "name": "win-x64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "win-x64"
+        },
+        {
+          "type": "build",
+          "name": "win-x64"
+        }
+      ]
+    },
+    {
+      "name": "android-arm64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm64"
+        },
+        {
+          "type": "build",
+          "name": "android-arm64"
+        }
+      ]
+    },
+    {
+      "name": "win-x64-audio",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "win-x64-audio"
+        },
+        {
+          "type": "build",
+          "name": "win-x64-audio"
+        }
+      ]
+    },
+    {
+      "name": "android-arm64-audio",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "android-arm64-audio"
+        },
+        {
+          "type": "build",
+          "name": "android-arm64-audio"
+        }
+      ]
+    }
   ]
 }

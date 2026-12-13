@@ -17,8 +17,9 @@
 | Команды (реестр, пакеты) | `src/AppCore.Commands/` | .NET 11 |
 | Мост игры | `src/AppCore.Bridge/` | .NET 11 |
 | Хост проекта `nexus` | `src/Host/` | .NET 11, NativeAOT |
+| Модуль звука | `src/AppCore.Audio/`, `native/src/nx_audio.c` | .NET 11; вариант ядра |
 
-SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
+SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Ядро собирает SDL только с видео и событиями. Модуль со своей нативной частью — это вариант ядра со своим пресетом: `win-x64-audio` и `android-arm64-audio` (`NX_AUDIO=ON`: звук SDL, `nx_audio.c`, stb_vorbis) собираются в `build/native/<rid>-audio`; приложение с `-p:NxAudio=true` линкует его (задачи `native.win.audio`, `native.android.audio`). Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
 
 ## Windows
 
@@ -63,6 +64,8 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 Так же можно гонять экраны другого проекта: папка с его деревом `Assets/` (с `Assets/App/app.json`), `app.rsp` (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `--host-type`, по одному на строку) и `flow.txt`. На Windows — `NX_APP=<папка>` (задача `appdemo.external.win` берёт `artifacts/appgate`); для Android `-p:NxApp=<папка>` собирает `artifacts/appdemo/nexus-appdemo-external.apk` (`appdemo.external`).
 
 С `-p:NxBridge=true` демо несёт мост игры: задачи `appdemo.win.bridge` (`artifacts/appdemo/win-x64-bridge`) и `appdemo.android.bridge` (`nexus-appdemo-bridge.apk`). Тогда хост управляет им командами ([host.md](host.md)); `gate.cli` и `gate.cli.android` гоняют пакеты гейта.
+
+С `-p:NxAudio=true` в демо есть звук ([audio.md](audio.md)): `appdemo.win.audio` (с мостом, `artifacts/appdemo/win-x64-audio`), `appdemo.android.audio` (`nexus-appdemo-audio.apk`), `appdemo.android.audio.bridge`; пакеты `samples/AppDemo/flows/audio.batch.json` и `audio.android.batch.json` проверяют его через хост. Звуки демо синтезирует `make-sounds.py`.
 
 Горячая перезагрузка: `appdemo.win.dev` собирает с `-p:NxHotReload=true`; запущенное с `NX_HOTRELOAD=samples/AppDemo`, демо читает экраны из исходников и показывает сохранённые правки на ходу (`appdemo.reload`).
 

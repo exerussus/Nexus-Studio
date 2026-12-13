@@ -31,6 +31,31 @@ public readonly struct AppScreenEvent
     public AppScreenEvent(AppScreenAction action) => Action = action;
 }
 
+public enum AppViewAction : byte
+{
+    PageShown = 0,
+    PopupOpened = 1,
+    PopupClosed = 2,
+    ErrorShown = 3,
+    CriticalShown = 4,
+}
+
+/// <summary>
+/// A view came or went (<see cref="Events{T}"/>): modules follow the app through it (sound, analytics) without the
+/// views knowing them. <see cref="View"/> is the view's slot (<see cref="AppViews.Ids"/>), -1 for the screens.
+/// </summary>
+public readonly struct AppViewEvent
+{
+    public readonly AppViewAction Action;
+    public readonly int View;
+
+    public AppViewEvent(AppViewAction action, int view)
+    {
+        Action = action;
+        View = view;
+    }
+}
+
 /// <summary>
 /// Screens in the screens layer: the app's layouts <c>Assets/App/Screens/Loading|Error|Critical/*.uxml</c> when there
 /// are, otherwise plain built-in ones. Elements are found by name (see <see cref="AppScreen"/>); any may be missing.
@@ -111,6 +136,7 @@ public sealed partial class AppViews
             Tree.SetText(errorMessage, message);
         }
 
+        Raise(AppViewAction.ErrorShown, -1);
         Platform?.SetCursor(UiCursor.Visible); // the user has to reach "close"
         return true;
     }
@@ -157,6 +183,8 @@ public sealed partial class AppViews
         {
             Tree.SetCollapsed(criticalReboot, !canReboot);
         }
+
+        Raise(AppViewAction.CriticalShown, -1);
 
         Platform?.SetCursor(UiCursor.Visible);
         return true;

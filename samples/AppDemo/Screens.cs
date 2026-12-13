@@ -41,6 +41,9 @@ public static partial class WorldPage
         {
             gold += 10;
             ShowGold(views);
+#if NX_AUDIO
+            NexusStudio.AppCore.Audio.AppAudio.Play(Sounds.GameBonus);
+#endif
         }
         else if (s.Id == Signals.Spend)
         {
@@ -141,3 +144,22 @@ internal static class Boot
         return c.Now - started >= seconds ? BootStepResult.Done : BootStepResult.Running;
     }
 }
+
+#if NX_AUDIO
+public static partial class SettingsPopup
+{
+    /// <summary>The sound toggle and the volume show the module's settings (changes are read in DemoApp.OnUpdate).</summary>
+    static partial void OnShow(AppViews views)
+    {
+        if (E.Sound >= 0)
+        {
+            UiControls.SetToggle(views.Tree, E.Sound, !NexusStudio.AppCore.Audio.AppAudio.Muted, notify: false);
+        }
+
+        if (E.Volume >= 0)
+        {
+            UiControls.SetSlider(views.Tree, E.Volume, NexusStudio.AppCore.Audio.AppAudio.MasterVolume * 100, notify: false);
+        }
+    }
+}
+#endif

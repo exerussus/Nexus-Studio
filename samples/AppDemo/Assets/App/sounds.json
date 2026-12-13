@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "masterVolume": 1,
+  "voices": 16,
+  "closeAfter": 2,
+  "clipsRoot": "Assets/AppSounds",
+  "ui": {
+    "click": "ui.tap",
+    "popupOpened": "ui.open",
+    "popupClosed": "ui.close",
+    "error": "ui.error",
+    "critical": "ui.error"
+  },
+  "sounds": [
+    { "key": "ui.tap", "title": "Tap", "when": "any button or clickable element", "isDefault": true,
+      "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "cooldown": 0.05, "clips": [ { "clip": "Ui/tap.wav", "volume": 1 } ] },
+    { "key": "ui.open", "title": "Popup opens", "clips": [ { "clip": "Ui/open.wav", "volume": 0.8 } ] },
+    { "key": "ui.close", "title": "Popup closes", "clips": [ { "clip": "Ui/close.wav", "volume": 0.8 } ] },
+    { "key": "ui.error", "title": "Error screen", "pitchMin": 1, "pitchMax": 1, "clips": [ { "clip": "Ui/error.wav", "volume": 1 } ] },
+    { "key": "ui.select", "title": "Selection", "when": "plays the default (tap)", "mode": "default" },
+    { "key": "game.bonus", "title": "Bonus taken", "pitchMin": 1, "pitchMax": 1, "cooldown": 0.1, "clips": [ { "clip": "Ui/success.ogg", "volume": 0.9 } ] }
+  ]
+}

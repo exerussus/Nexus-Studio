@@ -235,3 +235,9 @@ An app built with the game bridge (`-p:NxBridge=true`) gives the host its views:
 `views.popup`, `views.back`, `views.error`, the element commands `ui.*` and `app.restart`. Set
 `GameBridge.Target.Views` (and `Boot`, `Surface`) after the views are built and again after a restart. See
 [host.md](host.md#the-game-bridge).
+
+## Following the views
+
+`Events<AppViewEvent>` tells what came or went: a page shown, a popup opened or closed, the error or critical
+screen shown (`AppViewAction`, with the view's slot, `-1` for the screens). Modules follow the app through it
+without the views knowing them; the audio module plays the UI sounds this way ([audio.md](audio.md)).

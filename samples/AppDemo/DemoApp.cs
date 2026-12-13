@@ -5,6 +5,9 @@ using NexusStudio.AppCore;
 using NexusStudio.AppCore.Native;
 using NexusStudio.AppCore.Ui;
 using NexusStudio.AppCore.Views;
+#if NX_AUDIO
+using NexusStudio.AppCore.Audio;
+#endif
 #if NX_BRIDGE
 using NexusStudio.AppCore.Bridge;
 #endif
@@ -35,6 +38,9 @@ internal struct DemoApp : IApp
     private static AppBoot boot = null!;
     private static AppImages images = null!;
     private static EventReader clicks, signals, screens;
+#if NX_AUDIO
+    private static EventReader values;
+#endif
 #if NX_HOTRELOAD
     private static AppHotReload? reload;
     private static string? watch;
@@ -96,7 +102,13 @@ internal struct DemoApp : IApp
             quitAt = seconds;
         }
 
+#if NX_AUDIO
+        StartAudio(external?.Dir ?? "");
+#endif
 #if NX_BRIDGE
+#if NX_AUDIO
+        AudioCommands.Register(GameBridge.Commands);
+#endif
         GameBridge.Start("appdemo");
 #endif
         var app = new DemoApp();
@@ -104,9 +116,35 @@ internal struct DemoApp : IApp
 #if NX_BRIDGE
         GameBridge.Stop();
 #endif
+#if NX_AUDIO
+        AppAudio.Stop();
+#endif
         return 0;
     }
 
+#if NX_AUDIO
+    /// <summary>The sound catalog (Assets/App/sounds.json) and its clips; the module lives across restarts.</summary>
+    private static void StartAudio(string dir)
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        string? json = AppFiles.ReadText(dir, SoundCatalog.DefaultPath);
+        if (json == null)
+        {
+            NxUtil.Log("appdemo: no " + SoundCatalog.DefaultPath + ", no sound");
+            return;
+        }
+
+        bool on = AppAudio.Start(SoundCatalog.Parse(json), path => AppFiles.Read(dir, path));
+        NxAudioStats st = AppAudio.Stats();
+        NxUtil.Log("appdemo: sound " + (on ? "on" : "off") + ", " + AppAudio.Count + " events, " + st.Clips + " clips ("
+            + (st.ClipBytes / 1024) + " KB decoded) in " + Stopwatch.GetElapsedTime(t0).TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " ms");
+        foreach (string p in AppAudio.Problems)
+        {
+            NxUtil.Log("appdemo: sound: " + p);
+        }
+    }
+
+#endif
     /// <summary>Builds one run of the app: assets, tree, views, surface, readers, the boot.</summary>
     private static void Setup()
     {
@@ -153,6 +191,9 @@ internal struct DemoApp : IApp
         clicks = Events<UiClick>.Subscribe();
         signals = Events<AppSignal>.Subscribe();
         screens = Events<AppScreenEvent>.Subscribe();
+#if NX_AUDIO
+        values = Events<UiValueChanged>.Subscribe();
+#endif
         boot = new AppBoot(views);
         Boot.Add(boot);
         boot.Start();
@@ -181,6 +222,9 @@ internal struct DemoApp : IApp
         reload = null;
 #endif
         Events<AppScreenEvent>.Unsubscribe(ref screens);
+#if NX_AUDIO
+        Events<UiValueChanged>.Unsubscribe(ref values);
+#endif
         Events<AppSignal>.Unsubscribe(ref signals);
         Events<UiClick>.Unsubscribe(ref clicks);
         AppLoop.RemoveSurface(surface);
@@ -261,6 +305,21 @@ internal struct DemoApp : IApp
         views.Update(time.Now);
         flow?.TrackUpdate(Flow.Microseconds(Stopwatch.GetTimestamp() - t0));
 
+#if NX_AUDIO
+        // the settings popup: the sound toggle and the volume slider
+        foreach (ref readonly UiValueChanged v in Events<UiValueChanged>.Read(values))
+        {
+            if (v.Is(tree, SettingsPopup.E.Sound))
+            {
+                AppAudio.Muted = v.Value < 0.5f;
+            }
+            else if (v.Is(tree, SettingsPopup.E.Volume))
+            {
+                AppAudio.MasterVolume = v.Value / 100f;
+            }
+        }
+
+#endif
         // signals and screen buttons: clicks the views turned into events in this update
         foreach (ref readonly AppSignal s in Events<AppSignal>.Read(signals))
         {
@@ -288,6 +347,10 @@ internal struct DemoApp : IApp
 #if NX_BRIDGE
         GameBridge.Update();
         wake = Math.Min(wake, GameBridge.NextWake);
+#endif
+#if NX_AUDIO
+        AppAudio.Update();
+        wake = Math.Min(wake, AppAudio.NextWake);
 #endif
         if (AppRestart.IsRequested)
         {

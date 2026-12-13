@@ -34,9 +34,10 @@ SOFTWARE.
 
 | Project | License | Used for |
 | --- | --- | --- |
-| SDL 3 (https://libsdl.org) | zlib | window, input, IME, Android activity |
+| SDL 3 (https://libsdl.org) | zlib | window, input, IME, Android activity; sound (audio module) |
 | sokol (https://github.com/floooh/sokol) | zlib | graphics |
 | stb_image (https://github.com/nothings/stb) | public domain or MIT | image decoding |
+| stb_vorbis (https://github.com/nothings/stb) | public domain or MIT | OGG Vorbis decoding (audio module) |
 | sokol-tools (sokol-shdc) | MIT | shader compiler (build tool) |
 | msdf-atlas-gen (https://github.com/Chlumsky/msdf-atlas-gen) | MIT | font atlas generator (build tool) |
 

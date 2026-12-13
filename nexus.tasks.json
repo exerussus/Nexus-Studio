@@ -641,6 +641,97 @@
         "samples/AppDemo/flows/gate.android.batch.json"
       ],
       "timeout": 600
+    },
+    "native.win.audio": {
+      "summary": "Build the native core for Windows x64 with the audio module (SDL audio, nx_audio): build/native/win-x64-audio",
+      "program": "cmake",
+      "args": [
+        "--workflow",
+        "--preset",
+        "win-x64-audio"
+      ],
+      "cwd": "native",
+      "timeout": 1800,
+      "env": {
+        "VSLANG": "1033"
+      }
+    },
+    "native.android.audio": {
+      "summary": "Build the native core for Android arm64 with the audio module: build/native/android-arm64-audio",
+      "program": "cmake",
+      "args": [
+        "--workflow",
+        "--preset",
+        "android-arm64-audio"
+      ],
+      "cwd": "native",
+      "timeout": 1800,
+      "env": {
+        "VSLANG": "1033"
+      }
+    },
+    "appdemo.win.audio": {
+      "summary": "The Windows app demo with sound (NxAudio) and the game bridge: artifacts/appdemo/win-x64-audio",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "win-x64",
+        "-o",
+        "artifacts/appdemo/win-x64-audio",
+        "--nologo",
+        "-p:NxAudio=true",
+        "-p:NxBridge=true"
+      ],
+      "timeout": 900,
+      "outputs": [
+        "artifacts/appdemo/win-x64-audio/appdemo.exe"
+      ]
+    },
+    "appdemo.android.audio": {
+      "summary": "The Android app demo with sound (NxAudio): artifacts/appdemo/nexus-appdemo-audio.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/appdemo/android-arm64",
+        "--nologo",
+        "-p:NxAudio=true"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/appdemo/nexus-appdemo-audio.apk"
+      ]
+    },
+    "appdemo.android.audio.bridge": {
+      "summary": "The Android app demo with sound and the game bridge: artifacts/appdemo/nexus-appdemo-audio-bridge.apk",
+      "program": "dotnet",
+      "args": [
+        "publish",
+        "samples/AppDemo/AppDemo.csproj",
+        "-c",
+        "Release",
+        "-r",
+        "linux-bionic-arm64",
+        "-o",
+        "artifacts/appdemo/android-arm64",
+        "--nologo",
+        "-p:NxAudio=true",
+        "-p:NxBridge=true",
+        "-p:NxApkName=nexus-appdemo-audio-bridge.apk"
+      ],
+      "timeout": 1200,
+      "outputs": [
+        "artifacts/appdemo/nexus-appdemo-audio-bridge.apk"
+      ]
     }
   }
 }

@@ -11,6 +11,7 @@
     <ProjectReference Include="../../src/AppCore/AppCore.csproj" />
     <ProjectReference Include="../../src/AppCore.Views/AppCore.Views.csproj" />
     <ProjectReference Include="../../src/AppCore.Commands/AppCore.Commands.csproj" />
+    <ProjectReference Include="../../src/AppCore.Audio/AppCore.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="fixtures/**" CopyToOutputDirectory="PreserveNewest" />

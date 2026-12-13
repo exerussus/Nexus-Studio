@@ -252,6 +252,7 @@ public sealed unsafe partial class AppViews
         CurrentPage = new PageId(slot);
         SetVisible(slot, true);
         ApplyPageCursor();
+        Raise(AppViewAction.PageShown, slot);
         return true;
     }
 

@@ -14,7 +14,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <NxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android-arm64</NxNativeRid>
     <NxNativeRid Condition="'$(NxNativeRid)' == ''">$(RuntimeIdentifier)</NxNativeRid>
-    <NxNativeDir>$(MSBuildThisFileDirectory)../../build/native/$(NxNativeRid)/</NxNativeDir>
+    <!-- modules with a native part of their own pick a variant of the core: build/native/<rid>-audio -->
+    <NxNativeVariant Condition="'$(NxAudio)' == 'true'">-audio</NxNativeVariant>
+    <NxNativeDir>$(MSBuildThisFileDirectory)../../build/native/$(NxNativeRid)$(NxNativeVariant)/</NxNativeDir>
     <!-- the app's screens: the demo's own, or another project's folder (-p:NxApp=folder with app.rsp, see ExternalApp.cs) -->
     <NxAppRoot Condition="'$(NxApp)' == ''">$(MSBuildThisFileDirectory)</NxAppRoot>
     <NxAppRoot Condition="'$(NxApp)' != ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)$(NxApp)'))/</NxAppRoot>
@@ -25,6 +27,8 @@
     <DefineConstants Condition="'$(NxHotReload)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">$(DefineConstants);NX_HOTRELOAD</DefineConstants>
     <!-- the game bridge (host, agents: UI tree, clicks, screenshots, restart); development builds only; -p:NxBridge=true -->
     <DefineConstants Condition="'$(NxBridge)' == 'true'">$(DefineConstants);NX_BRIDGE</DefineConstants>
+    <!-- the audio module (Assets/App/sounds.json, Assets/AppSounds): -p:NxAudio=true, with the core built with audio (native.win.audio / native.android.audio) -->
+    <DefineConstants Condition="'$(NxAudio)' == 'true'">$(DefineConstants);NX_AUDIO</DefineConstants>
   </PropertyGroup>
 
   <!--
@@ -55,6 +59,7 @@
     <ProjectReference Include="../../src/AppCore/AppCore.csproj" />
     <ProjectReference Include="../../src/AppCore.Views/AppCore.Views.csproj" />
     <ProjectReference Include="../../src/AppCore.Bridge/AppCore.Bridge.csproj" Condition="'$(NxBridge)' == 'true'" />
+    <ProjectReference Include="../../src/AppCore.Audio/AppCore.Audio.csproj" Condition="'$(NxAudio)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -62,6 +67,8 @@
     <None Include="../Prototype/assets/font.json;../Prototype/assets/font.rgba" Link="assets/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets/**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- sounds only with the module -->
+    <None Update="Assets/AppSounds/**;Assets/App/sounds.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" Condition="'$(NxAudio)' != 'true'" />
   </ItemGroup>
 
   <!-- puts the NDK's clang in front of PATH for this build only (child processes inherit it) -->
@@ -84,7 +91,8 @@
   <!-- Android: after publishing libmain.so, pack the APK (tools/ApkBuild, no Gradle) -->
   <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
     <ItemGroup>
-      <NxAppAsset Include="$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg" />
+      <NxAppAsset Include="$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg" Exclude="$(NxAppRoot)Assets/App/sounds.json" />
+      <NxAppAsset Include="$(NxAppRoot)Assets/**/sounds.json;$(NxAppRoot)Assets/**/*.wav;$(NxAppRoot)Assets/**/*.ogg" Condition="'$(NxAudio)' == 'true'" />
       <NxAppAsset Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss" Condition="'$(NxAppPack)' != 'true'" />
       <NxAppExtra Include="$(NxAppPackFile)" Condition="'$(NxAppPack)' == 'true'" Name="app.uipack" />
       <!-- a flow walks the screens and measures them on launch: flow.txt of the folder, or -p:NxFlow=file -->
@@ -98,6 +106,7 @@
       <NxEngineJava>$(MSBuildThisFileDirectory)../../native/android/java</NxEngineJava>
       <NxApkOut>$(MSBuildThisFileDirectory)../../artifacts/appdemo/nexus-appdemo.apk</NxApkOut>
       <NxApkOut Condition="'$(NxApp)' != ''">$(MSBuildThisFileDirectory)../../artifacts/appdemo/nexus-appdemo-external.apk</NxApkOut>
+      <NxApkOut Condition="'$(NxAudio)' == 'true' And '$(NxApkName)' == ''">$(MSBuildThisFileDirectory)../../artifacts/appdemo/nexus-appdemo-audio.apk</NxApkOut>
       <NxApkOut Condition="'$(NxApkName)' != ''">$(MSBuildThisFileDirectory)../../artifacts/appdemo/$(NxApkName)</NxApkOut>
       <NxApkTool>$(MSBuildThisFileDirectory)../../tools/ApkBuild/ApkBuild.csproj</NxApkTool>
     </PropertyGroup>

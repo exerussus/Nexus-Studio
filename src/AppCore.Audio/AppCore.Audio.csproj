@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The audio module: sounds by key from Assets/App/sounds.json, played without allocations, UI sounds from the
+       views' events. Its native part is a variant of the core (NX_AUDIO=ON, build/native/<rid>-audio): an app takes
+       both with -p:NxAudio=true. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.Audio</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.Audio</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore/AppCore.csproj" />
+    <ProjectReference Include="../AppCore.Views/AppCore.Views.csproj" />
+    <ProjectReference Include="../AppCore.Commands/AppCore.Commands.csproj" />
+  </ItemGroup>
+</Project>

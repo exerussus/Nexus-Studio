@@ -94,6 +94,29 @@ internal static class AppGen
             }
         }
 
+        // the sound catalog, when the app has one: a constant per event (its number in the catalog)
+        List<string>? soundKeys = null;
+        string soundsPath = Path.Combine(project, NexusStudio.AppCore.Audio.SoundCatalog.DefaultPath);
+        if (File.Exists(soundsPath))
+        {
+            var cat = NexusStudio.AppCore.Audio.SoundCatalog.Parse(File.ReadAllText(soundsPath));
+            soundKeys = cat.Sounds.ConvertAll(s => s.Key);
+            foreach (string problem in cat.Problems)
+            {
+                // a missing default or an empty event still builds: the catalog is used as far as it goes
+                Console.WriteLine("warning: " + NexusStudio.AppCore.Audio.SoundCatalog.DefaultPath + ": " + problem);
+            }
+
+            var names = new HashSet<string>();
+            foreach (string key in soundKeys)
+            {
+                if (!names.Add(NexusStudio.AppCore.Audio.SoundCatalog.ConstantName(key)))
+                {
+                    errors.Add(NexusStudio.AppCore.Audio.SoundCatalog.DefaultPath + ": \"" + key + "\" gives the same constant as another key");
+                }
+            }
+        }
+
         if (errors.Count > 0)
         {
             foreach (string error in errors)
@@ -105,6 +128,10 @@ internal static class AppGen
         }
 
         string code = Generate(views, ns);
+        if (soundKeys != null)
+        {
+            code += SoundsClass(soundKeys);
+        }
         string? dir = Path.GetDirectoryName(Path.GetFullPath(output));
         if (dir != null)
         {
@@ -179,6 +206,23 @@ internal static class AppGen
     {
         string type = AppManifest.TypeName(name);
         return type.Length == 0 ? "_" : type;
+    }
+
+    private static string SoundsClass(List<string> keys)
+    {
+        var b = new StringBuilder();
+        b.AppendLine();
+        b.AppendLine("/// <summary>Sound events of " + NexusStudio.AppCore.Audio.SoundCatalog.DefaultPath + ": AppAudio.Play(Sounds.X).</summary>");
+        b.AppendLine("public static class Sounds");
+        b.AppendLine("{");
+        for (int i = 0; i < keys.Count; i++)
+        {
+            b.Append("    /// <summary>").Append(keys[i]).AppendLine("</summary>");
+            b.Append("    public const int ").Append(NexusStudio.AppCore.Audio.SoundCatalog.ConstantName(keys[i])).Append(" = ").Append(i).AppendLine(";");
+        }
+
+        b.AppendLine("}");
+        return b.ToString();
     }
 
     private static string Generate(List<View> views, string ns)

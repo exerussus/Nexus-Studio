@@ -17,8 +17,9 @@ Run [setup](setup.md) first: it installs everything below into your user folder.
 | Commands (registry, batches) | `src/AppCore.Commands/` | .NET 11 |
 | Game bridge | `src/AppCore.Bridge/` | .NET 11 |
 | Project host `nexus` | `src/Host/` | .NET 11, NativeAOT |
+| Audio module | `src/AppCore.Audio/`, `native/src/nx_audio.c` | .NET 11; a variant of the core |
 
-SDL and sokol are fetched by CMake at pinned versions into `build/native/<preset>/_deps`. Shaders in `native/shaders/*.glsl` are compiled by sokol-shdc during the build. The CMake build writes `build/native/<preset>/nx_link.props`, which tells the .NET build what to link.
+SDL and sokol are fetched by CMake at pinned versions into `build/native/<preset>/_deps`. The core builds SDL with video and events only. A module with a native part of its own is a variant of the core, with a preset of its own: `win-x64-audio` and `android-arm64-audio` (`NX_AUDIO=ON`: SDL's audio, `nx_audio.c`, stb_vorbis) build into `build/native/<rid>-audio`; an app built with `-p:NxAudio=true` links that one (tasks `native.win.audio`, `native.android.audio`). Shaders in `native/shaders/*.glsl` are compiled by sokol-shdc during the build. The CMake build writes `build/native/<preset>/nx_link.props`, which tells the .NET build what to link.
 
 ## Windows
 
@@ -63,6 +64,8 @@ A flow walks the screens and measures them: one step per line — `wait <s>`, `p
 Another project's screens can be driven the same way: a folder with its `Assets/` tree (with `Assets/App/app.json`), an `app.rsp` (`--theme`, `--ref-width`, `--element`, `--layer`, `--safe-layer`, `--host-type`, one per line) and a `flow.txt`. On Windows `NX_APP=<folder>` (task `appdemo.external.win` uses `artifacts/appgate`); for Android `-p:NxApp=<folder>` packs `artifacts/appdemo/nexus-appdemo-external.apk` (`appdemo.external`).
 
 With `-p:NxBridge=true` the demo carries the game bridge: tasks `appdemo.win.bridge` (`artifacts/appdemo/win-x64-bridge`) and `appdemo.android.bridge` (`nexus-appdemo-bridge.apk`). The host then drives it by commands ([host.md](host.md)); `gate.cli` and `gate.cli.android` run the gate batches.
+
+With `-p:NxAudio=true` the demo has sound ([audio.md](audio.md)): `appdemo.win.audio` (with the bridge, `artifacts/appdemo/win-x64-audio`), `appdemo.android.audio` (`nexus-appdemo-audio.apk`), `appdemo.android.audio.bridge`; the batches `samples/AppDemo/flows/audio.batch.json` and `audio.android.batch.json` check it through the host. `make-sounds.py` synthesizes its sounds.
 
 Hot reload: `appdemo.win.dev` builds with `-p:NxHotReload=true`; started with `NX_HOTRELOAD=samples/AppDemo` it reads the screens from the sources and shows saved changes while it runs (`appdemo.reload`).
 

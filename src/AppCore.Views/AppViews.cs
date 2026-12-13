@@ -253,6 +253,14 @@ public sealed unsafe partial class AppViews : IDisposable
 
     public void SetHooks(FragmentId fragment, ViewHooks hooks) => Hooks[fragment.Slot] = hooks;
 
+    private static void Raise(AppViewAction action, int view)
+    {
+        if (Events<AppViewEvent>.HasReaders)
+        {
+            Events<AppViewEvent>.Write(new AppViewEvent(action, view));
+        }
+    }
+
     // ------------------------------------------------------------------ popups
 
     /// <summary>Opens the popup on top of the others. Opening the one on top again does nothing; one lower in the stack is refused.</summary>
@@ -283,6 +291,7 @@ public sealed unsafe partial class AppViews : IDisposable
 
         popupStack[popupCount++] = s;
         SetVisible(s, true);
+        Raise(AppViewAction.PopupOpened, s);
         return true;
     }
 
@@ -296,6 +305,7 @@ public sealed unsafe partial class AppViews : IDisposable
 
         int s = popupStack[--popupCount];
         SetVisible(s, false);
+        Raise(AppViewAction.PopupClosed, s);
         return true;
     }
 

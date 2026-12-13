@@ -31,6 +31,7 @@
     </MSBuild>
     <ItemGroup>
       <NxAppInput Include="$(NxAppProject)/Assets/App/app.json;$(NxAppProject)/Assets/**/*.uxml" />
+      <NxAppInput Include="$(NxAppProject)/Assets/App/sounds.json" Condition="Exists('$(NxAppProject)/Assets/App/sounds.json')" />
     </ItemGroup>
   </Target>
 
