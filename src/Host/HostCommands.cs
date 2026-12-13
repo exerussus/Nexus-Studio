@@ -16,6 +16,8 @@ internal static class HostCommands
 {
     public static void Register(CommandRegistry r, HostState h)
     {
+        string deviceFile = Path.Combine(h.Project.Dir, "device.txt");
+        DefaultDevice = File.Exists(deviceFile) ? File.ReadAllText(deviceFile).Trim() is { Length: > 0 } saved ? saved : null : null;
         r.Add(new CommandSpec { Name = "ping", Summary = "pong: the path to the host works", Flags = CommandFlags.ReadOnly | CommandFlags.Idempotent, Handler = c => c.Out.Append("pong\n") });
         r.Add(new CommandSpec { Name = "host.status", Summary = "The host: project, transports, running calls, attached games", Flags = CommandFlags.ReadOnly, Handler = c => Status(c, h) });
         r.Add(new CommandSpec { Name = "host.stop", Summary = "Stop the host", Handler = c => { c.Out.Append("stopping\n"); h.StopSoon(); } });
@@ -33,11 +35,24 @@ internal static class HostCommands
         r.Add(new CommandSpec
         {
             Name = "device.use",
-            Summary = "The device Android commands use when they get no --device (for this host's life)",
-            Args = new[] { CommandArg.Pos("id", "device id (device.list); \"none\" forgets it") },
+            Summary = "The device Android commands use when they get no --device (kept in .nexus/device.txt)",
+            Args = new[] { CommandArg.Pos("id", "device id (device.list); \"none\" forgets it", required: false) },
             Handler = c =>
             {
-                DefaultDevice = c.Text("id") == "none" ? null : c.Text("id");
+                if (c.Has("id"))
+                {
+                    DefaultDevice = c.Text("id") == "none" ? null : c.Text("id");
+                    if (DefaultDevice == null)
+                    {
+                        File.Delete(deviceFile);
+                    }
+                    else
+                    {
+                        Json.WriteAtomic(deviceFile, DefaultDevice + "\n");
+                    }
+                }
+
+                c.Data["device"] = DefaultDevice;
                 c.Out.Append("device: ").Append(DefaultDevice ?? "adb's default").Append('\n');
             },
         });
@@ -71,6 +86,14 @@ internal static class HostCommands
             Args = new[] { CommandArg.Opt("--pkg", "package name"), CommandArg.Opt("--last", "lines (300)", ArgKind.Int), CommandArg.Opt("--device", "device id") },
             Flags = CommandFlags.ReadOnly,
             Handler = c => Logcat(c, h.Project),
+        });
+        r.Add(new CommandSpec
+        {
+            Name = "device.wake",
+            Summary = "Turn the device's screen on and take away a lock screen without a PIN (an app behind a dark screen is paused)",
+            Args = new[] { CommandArg.Opt("--device", "device id") },
+            Flags = CommandFlags.Idempotent,
+            Handler = c => Wake(c, h.Project),
         });
         r.Add(new CommandSpec
         {
@@ -311,6 +334,48 @@ internal static class HostCommands
         }
 
         return r;
+    }
+
+    private static void Wake(CommandCall c, Project p)
+    {
+        string? device = c.Get("--device");
+        // Попытки, не требования: часть прошивок (MIUI) запрещает adb вводить события без отдельной настройки.
+        // Итог решает проверка ниже — экран включён и не заперт.
+        ProcessRunner.Result key = ProcessRunner.Run(p, p.Adb(), AdbBase(device).Concat(new[] { "shell", "input", "keyevent", "KEYCODE_WAKEUP" }), null, null, 30, c.Cancel);
+        if (key.NotStarted)
+        {
+            c.Fail(Exit.Failed, "adb: " + key.StartError, "no-adb");
+            return;
+        }
+
+        bool injected = key.Code == 0 && !key.Output.Contains("SecurityException", StringComparison.Ordinal);
+        if (injected)
+        {
+            ProcessRunner.Run(p, p.Adb(), AdbBase(device).Concat(new[] { "shell", "wm", "dismiss-keyguard" }), null, null, 30, c.Cancel);
+            Thread.Sleep(500);
+        }
+
+        ProcessRunner.Result? power = Adb(c, p, device, 30, "shell", "dumpsys", "power");
+        if (power == null)
+        {
+            return;
+        }
+
+        c.Out.Clear();
+        bool awake = power.Output.Contains("mWakefulness=Awake", StringComparison.Ordinal);
+        ProcessRunner.Result window = ProcessRunner.Run(p, p.Adb(), AdbBase(device).Concat(new[] { "shell", "dumpsys", "window" }), null, null, 30, c.Cancel);
+        bool locked = window.Output.Contains("mDreamingLockscreen=true", StringComparison.Ordinal)
+            || window.Output.Contains("isKeyguardShowing=true", StringComparison.Ordinal)
+            || window.Output.Contains("mShowingLockscreen=true", StringComparison.Ordinal);
+        c.Data["awake"] = awake;
+        c.Data["locked"] = locked;
+        if (!awake || locked)
+        {
+            c.Fail(Exit.Failed, (awake ? "the screen is on but locked" : "the screen is off") + (injected ? "" : " (this device does not let adb press keys)") + ": a person has to unlock it", "locked");
+            return;
+        }
+
+        c.Out.Append("awake, unlocked\n");
     }
 
     private static void ApkInstall(CommandCall c, Project p)

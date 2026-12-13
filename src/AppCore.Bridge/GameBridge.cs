@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -57,6 +56,14 @@ public static class GameBridge
     public static string App { get; private set; } = "";
     public static bool Running => running;
 
+    /// <summary>
+    /// Android: <see cref="OperatingSystem.IsAndroid"/> is false in a NativeAOT build for linux-bionic, so the runtime
+    /// identifier the app was built for decides.
+    /// </summary>
+    public static bool IsAndroid { get; } = OperatingSystem.IsAndroid()
+        || System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier.StartsWith("linux-bionic", StringComparison.Ordinal)
+        || System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier.StartsWith("android", StringComparison.Ordinal);
+
     /// <summary>Updates done since start: a command waits for the next one to see the effect of what it did.</summary>
     public static long UpdateCount { get; private set; }
 
@@ -75,7 +82,9 @@ public static class GameBridge
 
         App = app;
         GameCommands.Register(Commands);
-        Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        // Не RandomNumberGenerator: на Android (linux-bionic) он грузит OpenSSL, которого там нет, и процесс падает.
+        // Guid.NewGuid берёт случайные байты системы (getrandom / arc4random) без OpenSSL.
+        Token = Guid.NewGuid().ToString("N");
         int wanted = int.TryParse(Environment.GetEnvironmentVariable("NX_BRIDGE_PORT"), out int p) ? p : 0;
         try
         {
@@ -95,18 +104,21 @@ public static class GameBridge
         thread.Start();
         string announce = "{\"app\":\"" + app + "\",\"pid\":" + Environment.ProcessId + ",\"port\":" + Port + ",\"token\":\"" + Token + "\"}";
         NxUtil.Log("NXBRIDGE " + announce);
-        if (!OperatingSystem.IsAndroid())
+        // Файл для хоста — только на десктопе; на Android хост читает строку NXBRIDGE из logcat
+        string appData = IsAndroid ? "" : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (appData.Length > 0)
         {
             try
             {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NexusStudio", "games");
+                string dir = Path.Combine(appData, "NexusStudio", "games");
                 Directory.CreateDirectory(dir);
                 instanceFile = Path.Combine(dir, Environment.ProcessId + ".json");
                 File.WriteAllText(instanceFile, announce);
             }
-            catch (IOException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 instanceFile = null;
+                NxUtil.Log("bridge: no instance file: " + e.Message);
             }
         }
 

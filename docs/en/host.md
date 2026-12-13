@@ -63,7 +63,8 @@ Tasks: `host.win` (publishes `artifacts/host/nexus.exe`), `host.start`, `host.st
 | --- | --- |
 | `ping`, `host.status`, `host.stop` | the host itself |
 | `task.list`, `task.run <name>` | tasks of `nexus.tasks.json` with the toolchain's environment |
-| `device.list`, `device.use <id>` | Android devices; the device the commands use without `--device` |
+| `device.list`, `device.use <id>` | Android devices; the device the commands use without `--device` (kept in `.nexus/device.txt`) |
+| `device.wake` | turns the screen on and takes away a lock screen without a PIN; fails when a person has to unlock it (an app behind a dark screen is paused). Some firmware (MIUI) does not let adb press keys: then it only checks |
 | `apk.install <apk>`, `app.start <package> [--cold]`, `app.stop`, `app.meminfo`, `logcat [--pkg] [--last]`, `device.screen` | the device (adb from the toolchain) |
 | `game.list`, `game.launch <exe> [--env K=V] [--wait s]`, `game.attach [pid] [--android <package>] [--wait s]`, `game.detach [id] [--all]` | games with a bridge |
 | `trash.clean` | empties the efc channel's trash |

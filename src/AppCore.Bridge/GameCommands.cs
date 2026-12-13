@@ -325,7 +325,7 @@ public static class GameCommands
         ref readonly FrameStats st = ref AppFrame.Stats;
         c.Data["app"] = GameBridge.App;
         c.Data["pid"] = Environment.ProcessId;
-        c.Data["platform"] = OperatingSystem.IsAndroid() ? "android" : OperatingSystem.IsWindows() ? "windows" : "other";
+        c.Data["platform"] = GameBridge.IsAndroid ? "android" : OperatingSystem.IsWindows() ? "windows" : "other";
         c.Data["frames"] = st.Frames;
         c.Data["fps"] = Math.Round(st.Fps, 1);
         c.Data["cpuPercent"] = Math.Round(st.CpuPercent, 1);

@@ -2,6 +2,7 @@
   "onError": "stop",
   "batch": [
     { "id": "install", "command": "apk.install", "args": ["artifacts/appdemo/nexus-appdemo-bridge.apk"] },
+    { "id": "wake", "command": "device.wake" },
     { "id": "start", "command": "app.start", "args": ["nexusstudio.appdemo", "--cold"] },
     { "id": "attach", "command": "game.attach", "args": ["--android", "nexusstudio.appdemo"] },
     { "id": "boot", "command": "game.ready" },

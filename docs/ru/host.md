@@ -63,7 +63,8 @@ nexus stop                  остановить хост
 | --- | --- |
 | `ping`, `host.status`, `host.stop` | сам хост |
 | `task.list`, `task.run <имя>` | задачи `nexus.tasks.json` с окружением тулчейна |
-| `device.list`, `device.use <id>` | Android-устройства; устройство для команд без `--device` |
+| `device.list`, `device.use <id>` | Android-устройства; устройство для команд без `--device` (хранится в `.nexus/device.txt`) |
+| `device.wake` | включает экран и снимает блокировку без PIN; падает, если разблокировать должен человек (приложение за тёмным экраном стоит на паузе). Некоторые прошивки (MIUI) не дают adb нажимать кнопки — тогда только проверяет |
 | `apk.install <apk>`, `app.start <пакет> [--cold]`, `app.stop`, `app.meminfo`, `logcat [--pkg] [--last]`, `device.screen` | устройство (adb из тулчейна) |
 | `game.list`, `game.launch <exe> [--env K=V] [--wait с]`, `game.attach [pid] [--android <пакет>] [--wait с]`, `game.detach [id] [--all]` | игры с мостом |
 | `trash.clean` | чистит корзину канала efc |

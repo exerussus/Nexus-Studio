@@ -3,6 +3,17 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.18.0] — 2026-12-13
+
+### Added
+- Host command `device.wake`: turns a device's screen on and takes away a lock screen without a PIN, and fails with `reason: "locked"` when a person has to unlock it; the phone gate batch runs it before starting the app.
+
+### Changed
+- `device.use` keeps the chosen device in `.nexus/device.txt`, so it outlives a restart of the host; without an id it shows the device.
+
+### Fixed
+- Game bridge on Android: the app aborted at start, because `RandomNumberGenerator` loads OpenSSL, which Android does not have; the token now comes from `Guid.NewGuid`. The bridge also tried to write the desktop instance file there (`OperatingSystem.IsAndroid` is false in a linux-bionic build): `GameBridge.IsAndroid` goes by the runtime identifier.
+
 ## [0.17.0] — 2026-12-13
 
 ### Added
