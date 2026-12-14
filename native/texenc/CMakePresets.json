@@ -1,0 +1,28 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "texenc-win-x64",
+      "displayName": "Texture import library, Windows x64 host",
+      "binaryDir": "${sourceDir}/../../build/texenc/win-x64",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "cacheVariables": { "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "texenc-linux-x64",
+      "displayName": "Texture import library, Linux x64 host",
+      "binaryDir": "${sourceDir}/../../build/texenc/linux-x64",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" },
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "texenc-win-x64", "configurePreset": "texenc-win-x64", "configuration": "Release" },
+    { "name": "texenc-linux-x64", "configurePreset": "texenc-linux-x64" }
+  ],
+  "workflowPresets": [
+    { "name": "texenc-win-x64", "steps": [ { "type": "configure", "name": "texenc-win-x64" }, { "type": "build", "name": "texenc-win-x64" } ] },
+    { "name": "texenc-linux-x64", "steps": [ { "type": "configure", "name": "texenc-linux-x64" }, { "type": "build", "name": "texenc-linux-x64" } ] }
+  ]
+}

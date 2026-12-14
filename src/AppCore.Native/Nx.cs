@@ -112,6 +112,38 @@ public struct NxInfo
     public float SafeLeft, SafeTop, SafeRight, SafeBottom;
 }
 
+/// <summary>A texture as the GPU holds it (<see cref="Nx.TextureGetInfo"/>).</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct NxTextureInfo
+{
+    public int Width;
+    public int Height;
+    /// <summary><see cref="NxTextureFormat"/> as uploaded (an ASTC texture unpacked on a device without ASTC: RGBA8).</summary>
+    public int Format;
+    public int Mips;
+    /// <summary>Video memory of every level.</summary>
+    public long Bytes;
+}
+
+/// <summary>Formats of textures the texture import step makes (nx_core.h NX_TEXFMT_*).</summary>
+public static class NxTextureFormat
+{
+    public const int Rgba8 = 1, Bc1 = 2, Bc3 = 3, Bc7 = 4, Astc4x4 = 16, Astc5x5 = 17, Astc6x6 = 18, Astc8x8 = 19;
+
+    public static string Name(int format) => format switch
+    {
+        Rgba8 => "RGBA32",
+        Bc1 => "BC1",
+        Bc3 => "BC3",
+        Bc7 => "BC7",
+        Astc4x4 => "ASTC 4x4",
+        Astc5x5 => "ASTC 5x5",
+        Astc6x6 => "ASTC 6x6",
+        Astc8x8 => "ASTC 8x8",
+        _ => "?",
+    };
+}
+
 /// <summary>UI quad kinds (<see cref="NxUiQuad.Kind"/>).</summary>
 public static class NxQuadKind
 {
@@ -251,6 +283,14 @@ public static unsafe partial class Nx
     /// <summary>Textures alive, the white pixel included (leak checks).</summary>
     [LibraryImport(Lib, EntryPoint = "nx_texture_live")]
     public static partial int TextureLive();
+
+    /// <summary>A texture's size, format, levels and video memory; 0 for a free or unknown id.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_texture_get_info")]
+    public static partial int TextureGetInfo(uint id, NxTextureInfo* info);
+
+    /// <summary>1 when the device samples the <see cref="NxTextureFormat"/> as is (an ASTC texture is unpacked otherwise).</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_texture_format_supported")]
+    public static partial int TextureFormatSupported(int format);
 
     /// <summary>Pointer mode: <see cref="NxCursor"/>. Does nothing on Android.</summary>
     [LibraryImport(Lib, EntryPoint = "nx_cursor")]

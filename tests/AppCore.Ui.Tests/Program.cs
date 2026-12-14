@@ -23,6 +23,7 @@ internal static class Program
         InputTests.RegisterLists();
         TransitionTests.Register();
         MotionTests.Register();
+        TextureTests.Register();
         ViewsTests.Register();
         ViewsTests.RegisterNavigation();
         ViewsTests.RegisterReload();

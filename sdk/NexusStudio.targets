@@ -12,6 +12,11 @@
                     app that lists its own replaces the default set.
       NxAppExtra    more files for the APK, Name = the path inside it (an app adds them in a target before NxApk)
     Everything shipped keeps its path under $(NxAppRoot): next to the exe on a desktop, an APK asset on Android.
+
+    Images under Assets go through the texture import step (nexus-ui textures, the rules in
+    Assets/App/textures.json; docs/en/textures.md): resized, given mipmaps, premultiplied and compressed for the
+    platform (NxTexturePlatform: windows, android, ios, linux, web), under the same path. NxTextures=false ships them as
+    they are. The step's native half is built once per machine: cmake workflow preset texenc-win-x64 in native/texenc.
   -->
 
   <!--
@@ -77,7 +82,7 @@
   <ItemGroup Condition="'$(NxAppFiles)' == 'all' And '@(NxAppFile)' == '' And '$(NxConsole)' != 'true'">
     <NxAppFile Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss" NxText="true" />
     <NxAppFile Include="$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg"
-               Exclude="$(NxAppRoot)Assets/**/sounds.json" />
+               Exclude="$(NxAppRoot)Assets/**/sounds.json;$(NxAppRoot)Assets/App/textures.json" />
     <NxAppFile Include="$(NxAppRoot)Assets/**/sounds.json;$(NxAppRoot)Assets/**/*.wav;$(NxAppRoot)Assets/**/*.ogg" Condition="'$(NxAudio)' == 'true'" />
   </ItemGroup>
 
@@ -115,6 +120,17 @@
     </ItemGroup>
   </Target>
 
+  <PropertyGroup>
+    <NxTextures Condition="'$(NxTextures)' == ''">true</NxTextures>
+    <NxTexturePlatform Condition="'$(NxTexturePlatform)' == '' And '$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android</NxTexturePlatform>
+    <NxTexturePlatform Condition="'$(NxTexturePlatform)' == '' And $(RuntimeIdentifier.StartsWith('ios'))">ios</NxTexturePlatform>
+    <NxTexturePlatform Condition="'$(NxTexturePlatform)' == '' And $(RuntimeIdentifier.StartsWith('browser'))">web</NxTexturePlatform>
+    <NxTexturePlatform Condition="'$(NxTexturePlatform)' == '' And $(RuntimeIdentifier.StartsWith('linux'))">linux</NxTexturePlatform>
+    <NxTexturePlatform Condition="'$(NxTexturePlatform)' == ''">windows</NxTexturePlatform>
+    <NxTexEncLib Condition="'$(NxTexEncLib)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">$(NexusStudioRoot)build/texenc/win-x64/Release/nx_texenc.dll</NxTexEncLib>
+    <NxTexEncLib Condition="'$(NxTexEncLib)' == ''">$(NexusStudioRoot)build/texenc/linux-x64/nx_texenc.so</NxTexEncLib>
+  </PropertyGroup>
+
   <Target Name="NxAppItems" DependsOnTargets="NxCollectAppFiles;NxMakeFonts" Condition="'$(NxConsole)' != 'true'">
     <ItemGroup>
       <!-- the files the app lists (any path under NxAppRoot) and, with NxAppFiles=all, the whole set -->
@@ -126,8 +142,33 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The texture import step: the app's images (under Assets) are replaced by what nexus-ui textures makes of them in
+    obj/nx-textures (cached by content and settings), under the same paths; textures-report.txt lists every image.
+  -->
+  <Target Name="NxTextures" DependsOnTargets="NxAppItems;NxBuildAppGenerator" Condition="'$(NxConsole)' != 'true' And '$(NxTextures)' == 'true'">
+    <PropertyGroup>
+      <NxTextureDir>$(IntermediateOutputPath)nx-textures</NxTextureDir>
+      <NxTextureList>$(IntermediateOutputPath)nx-textures.txt</NxTextureList>
+      <NxTextureProject>$(NxAppRootFull.TrimEnd('/').TrimEnd('\'))</NxTextureProject>
+    </PropertyGroup>
+    <ItemGroup>
+      <_NxImage Include="@(NxShip)" Condition="'%(NxShip.Text)' != 'True' And $([System.String]::Copy('%(NxShip.Rel)').StartsWith('Assets/')) And $([System.String]::Copy('.png.jpg.jpeg.tga.bmp.').Contains($([System.String]::Concat($([System.String]::Copy('%(Extension)').ToLowerInvariant()), '.'))))" />
+    </ItemGroup>
+    <!-- an image both listed (NxAppFile) and referenced by a style comes once -->
+    <RemoveDuplicates Inputs="@(_NxImage->'$(NxTextureDir)/%(Rel)')">
+      <Output TaskParameter="Filtered" ItemName="_NxImageOut" />
+    </RemoveDuplicates>
+    <WriteLinesToFile File="$(NxTextureList)" Lines="@(_NxImageOut->'%(Rel)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Condition="'@(_NxImage)' != ''" Command="dotnet &quot;$(NxUiToolDll)&quot; textures &quot;$(NxTextureProject)&quot; &quot;$(NxTextureList)&quot; &quot;$(NxTextureDir)&quot; --platform $(NxTexturePlatform) --lib &quot;$(NxTexEncLib)&quot;" />
+    <ItemGroup>
+      <NxShip Remove="@(_NxImage)" />
+      <NxShip Include="@(_NxImageOut)" />
+    </ItemGroup>
+  </Target>
+
   <!-- desktop: the app's files next to the exe, under their paths in the app -->
-  <Target Name="NxCopyAppFiles" BeforeTargets="AssignTargetPaths" DependsOnTargets="NxAppItems" Condition="'$(NxConsole)' != 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">
+  <Target Name="NxCopyAppFiles" BeforeTargets="AssignTargetPaths" DependsOnTargets="NxAppItems;NxTextures" Condition="'$(NxConsole)' != 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">
     <ItemGroup>
       <None Remove="@(NxShip)" />
       <None Include="@(NxShip)" Link="%(NxShip.Rel)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -157,7 +198,7 @@
   </Target>
 
   <!-- Android: after publishing libmain.so, pack the APK (tools/ApkBuild, no Gradle) -->
-  <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn;NxAppItems" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
+  <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn;NxAppItems;NxTextures" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
     <ItemGroup>
       <NxApkAsset Include="@(NxShip)" Condition="'%(NxShip.Text)' != 'True' Or '$(NxAppPack)' != 'true'" />
       <NxAppExtra Include="$(NxAppPackFile)" Condition="'$(NxAppPack)' == 'true'" Name="app.uipack" />
@@ -176,7 +217,11 @@
       <NxApkAssetLine Include="@(NxApkAsset->'%(FullPath)=%(Rel)')" />
       <NxApkAssetLine Include="@(NxAppExtra->'%(FullPath)=%(Name)')" />
     </ItemGroup>
-    <WriteLinesToFile File="$(IntermediateOutputPath)nx-apk-assets.txt" Lines="@(NxApkAssetLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- a file both listed and referenced goes in once (an APK has one entry per path) -->
+    <RemoveDuplicates Inputs="@(NxApkAssetLine)">
+      <Output TaskParameter="Filtered" ItemName="_NxApkAssetLineOnce" />
+    </RemoveDuplicates>
+    <WriteLinesToFile File="$(IntermediateOutputPath)nx-apk-assets.txt" Lines="@(_NxApkAssetLineOnce)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(NxManifest)&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)lib$(TargetName).so=libmain.so&quot; --assets &quot;$(IntermediateOutputPath)nx-apk-assets.txt&quot; --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
   </Target>
 

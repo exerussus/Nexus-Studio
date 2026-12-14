@@ -35,3 +35,7 @@ if (move.IsActive) move.Cancel();   // или Complete(): сразу в коне
 `style.rotate` и `style.opacity` из UI Toolkit: `t.SetTranslate(e, x, y)`, `SetScale`, `SetRotate`, `SetOpacity`.
 Закреплённое значение идёт прямо в вычисленный стиль — без текста USS, без пересчёта стилей и раскладки — и держится
 поверх таблиц стилей до `t.Unpin(e, UiPin.Translate | …)`.
+
+`t.SetBackgroundImage(e, path)` так же закрепляет фоновую картинку (`style.backgroundImage` из кода): путь в проекте или
+имя, данное `AppImages.Add` (содержимое не из файлов приложения, например арт пака); `null` закрепляет отсутствие
+картинки; повторная установка того же пути ничего не делает.

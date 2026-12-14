@@ -95,6 +95,20 @@
         "VSLANG": "1033"
       }
     },
+    "native.texenc": {
+      "summary": "Build the texture import library of the build tool (nx_texenc, Windows x64 host; CMake workflow preset)",
+      "program": "cmake",
+      "args": [
+        "--workflow",
+        "--preset",
+        "texenc-win-x64"
+      ],
+      "cwd": "native/texenc",
+      "timeout": 1800,
+      "env": {
+        "VSLANG": "1033"
+      }
+    },
     "font.atlas": {
       "summary": "Regenerate the prototype font atlas (MTSDF, Latin + Cyrillic) into samples/Prototype/assets; run font.kern after it",
       "program": "msdf-atlas-gen",

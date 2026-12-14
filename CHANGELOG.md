@@ -3,6 +3,20 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.25.0] — 2026-12-15
+
+### Added
+- Texture import step, Unity's Texture Import Settings for the build: every image an app ships is resized to its Max Size, given mipmaps (box or Kaiser filter), premultiplied by alpha for the app's colour space and compressed for the platform — BC1, BC3 or BC7 on Windows and Linux, ASTC 4x4, 5x5, 6x6 or 8x8 on Android and iOS — by rules in `Assets/App/textures.json` (a default, rules by path mask, platform overrides; Unity's choices for Low, Normal and High). Results are cached by content and settings, `obj/nx-textures/textures-report.txt` lists sizes on disk and in video memory. `nexus-ui textures`; MSBuild `NxTextures`, `NxTexturePlatform`, `NxTexEncLib`. The native half is a host library, `native/texenc` (task `native.texenc`): rgbcx and bc7enc for BC (MIT or public domain), stb_image_resize2, and the engine's ASTC encoder, a port of the Intel ISPC Texture Compressor's (MIT). Docs: [textures.md](docs/en/textures.md).
+- The core loads the texture container (`NXTX`) with every mip level; on a device without ASTC the blocks are unpacked to RGBA8 on load by the engine's ASTC decoder (`nx_astc.c`, the whole LDR profile). `nx_texture_format_supported`, `nx_texture_get_info` (`Nx.TextureGetInfo`: size, format as uploaded, levels, video memory). sokol gets `native/patches/sokol-formats.patch` (BC1 sRGB, ASTC 5x5, 6x6, 8x8).
+- Game bridge: `textures [--top N]` — images in video memory, largest first, with totals by format; `ui.pointer <down|move|up|wheel|tap|drag> x y` — raw pointer input, the wheel, drags and fingers (`--finger slot`) for checking input code without a person.
+- `UiTree.SetBackgroundImage(e, path)` — a pinned background image from code; `AppImages.Add(name, bytes)` — an image from bytes under a name of the app's choosing; `AppImages.TryGet(path, out image, quiet)`; `AppImages.Each`.
+
+### Changed
+- The UI sampler filters between mip levels (textures without mipmaps draw as before).
+
+### Fixed
+- An image both listed by the app (`NxAppFile`) and referenced by a style went into the APK twice, and apksigner refused it.
+
 ## [0.24.0] — 2026-12-14
 
 ### Added

@@ -190,6 +190,36 @@ NX_API uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, i
 #define NX_TEXTURE_STRAIGHT 1 /* keep the channels as stored (no premultiplied alpha): data textures such as MSDF font atlases */
 /* As nx_texture_load, with NX_TEXTURE_* flags. */
 NX_API uint32_t nx_texture_load_ex(const void* data, size_t size, int32_t* width, int32_t* height, uint32_t flags);
+/*
+    Textures prepared by the build (the texture import step, tools/UiTool "textures"): nx_texture_load_ex takes them
+    by content (the "NXTX" container) next to PNG/JPEG. Little-endian: "NXTX", version (1), format (NX_TEXFMT_*), flags
+    (NX_TEXFLAG_*), mip count, width (u32), height (u32), a u32 byte size per mip level, then the levels, largest first.
+    Block formats are uploaded as they are; where the device has no ASTC the blocks are unpacked to RGBA8 on load.
+*/
+#define NX_TEXFMT_RGBA8 1
+#define NX_TEXFMT_BC1 2
+#define NX_TEXFMT_BC3 3
+#define NX_TEXFMT_BC7 4
+#define NX_TEXFMT_ASTC_4x4 16
+#define NX_TEXFMT_ASTC_5x5 17
+#define NX_TEXFMT_ASTC_6x6 18
+#define NX_TEXFMT_ASTC_8x8 19
+#define NX_TEXFLAG_PREMULTIPLIED 1        /* colour premultiplied by alpha in gamma (the gamma colour space) */
+#define NX_TEXFLAG_PREMULTIPLIED_LINEAR 2 /* premultiplied in linear light, stored sRGB-encoded (linear colour space) */
+#define NX_TEXFLAG_COLOR 4                /* sRGB-encoded colour: sampled with sRGB decode in the linear colour space */
+#define NX_TEXFLAG_ALPHA 8                /* has transparency */
+/* 1 when the device samples this NX_TEXFMT_* as is (0: an ASTC texture is unpacked on load, BC is refused) */
+NX_API int32_t nx_texture_format_supported(int32_t format);
+typedef struct nx_texture_info {
+    int32_t width, height;
+    int32_t format;   /* NX_TEXFMT_* as uploaded (an unpacked ASTC texture reads RGBA8) */
+    int32_t mips;
+    int64_t bytes;    /* video memory of every level */
+} nx_texture_info;
+/* 0 for a free or unknown id */
+NX_API int32_t nx_texture_get_info(uint32_t id, nx_texture_info* info);
+/* highest texture id handed out so far + 1 (ids below it may be free) */
+NX_API int32_t nx_texture_slots(void);
 /* frees a texture; its id may be given to a later texture (0, the white pixel, stays) */
 NX_API void nx_texture_destroy(uint32_t id);
 /* textures alive, the white pixel included (for leak checks) */

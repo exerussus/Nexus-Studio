@@ -35,3 +35,7 @@ The element's numeric code style for the properties that change every frame, UI 
 `style.scale`, `style.rotate` and `style.opacity`: `t.SetTranslate(e, x, y)`, `SetScale`, `SetRotate`, `SetOpacity`.
 A pinned value goes straight into the computed style — no USS text, no restyle, no layout — and stays over what the
 style sheets say until `t.Unpin(e, UiPin.Translate | …)`.
+
+`t.SetBackgroundImage(e, path)` pins the background image the same way (`style.backgroundImage` set from code): a
+project path or a name given to `AppImages.Add` (content that is not a file of the app, such as a pack's art); `null`
+pins no image; setting the same path again does nothing.

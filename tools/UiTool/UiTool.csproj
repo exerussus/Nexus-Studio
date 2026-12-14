@@ -5,6 +5,9 @@
     <RootNamespace>NexusStudio.UiTool</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="appcore-ui-tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/AppCore.Ui/AppCore.Ui.csproj" />
     <ProjectReference Include="../../src/AppCore.Views/AppCore.Views.csproj" />
     <ProjectReference Include="../../src/AppCore.Audio/AppCore.Audio.csproj" />

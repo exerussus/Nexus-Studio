@@ -313,7 +313,7 @@ internal static class AppContent
         return null;
     }
 
-    private static string? Option(string[] options, string name)
+    internal static string? Option(string[] options, string name)
     {
         int i = Array.IndexOf(options, name);
         return i >= 0 && i + 1 < options.Length ? options[i + 1] : null;

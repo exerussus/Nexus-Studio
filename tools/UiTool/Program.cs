@@ -14,6 +14,7 @@ namespace NexusStudio.UiTool;
 ///   nexus-ui pack-app &lt;project&gt; &lt;out&gt;              pack what the app's views and screens use, and the project's themes
 ///   nexus-ui files &lt;project&gt; &lt;out.txt&gt;            list what the app ships: layouts, styles, images, fonts, sounds
 ///   nexus-ui fonts &lt;project&gt; &lt;files.txt&gt; &lt;dir&gt;      MSDF atlases of the listed fonts and the font manifest
+///   nexus-ui textures &lt;project&gt; &lt;list.txt&gt; &lt;dir&gt;   the texture import step: resize, mipmaps, GPU compression (see Textures)
 /// Exit codes: 0 ok, 1 errors in the assets, 2 bad arguments.
 /// </summary>
 internal static class Program
@@ -50,6 +51,11 @@ internal static class Program
             return AppContent.Fonts(args[1], args[2], args[3], args[4..]);
         }
 
+        if (args.Length >= 4 && args[0] == "textures")
+        {
+            return Textures.Run(args[1], args[2], args[3], args[4..]);
+        }
+
         if (args.Length is 3 or 4 && args[0] == "gen")
         {
             return AppGen.Run(args[1], args[2], args.Length == 4 ? args[3] : "App");
@@ -62,6 +68,7 @@ internal static class Program
         Console.Error.WriteLine("       nexus-ui pack-app <project> <out.uipack>");
         Console.Error.WriteLine("       nexus-ui files <project> <out.txt>");
         Console.Error.WriteLine("       nexus-ui fonts <project> <files.txt> <out-dir> [--charset file] [--atlas-gen exe] [--size px] [--default path]");
+        Console.Error.WriteLine("       nexus-ui textures <project> <list.txt> <out-dir> --platform windows|android|ios|linux|web --lib <nx_texenc> [--rules file] [--report file]");
         return 2;
     }
 

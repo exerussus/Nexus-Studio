@@ -37,6 +37,8 @@
 typedef struct {
     sg_image image;
     sg_view view;
+    int32_t width, height, format, mips;
+    int64_t bytes;
 } nx_texture;
 
 typedef struct {
@@ -350,7 +352,7 @@ static uint32_t nx_add_texture_fmt(int w, int h, const void* rgba, sg_pixel_form
     });
     if (sg_query_image_state(img) != SG_RESOURCESTATE_VALID) return 0;
     sg_view view = sg_make_view(&(sg_view_desc){ .texture = { .image = img } });
-    nx.textures[slot] = (nx_texture){ img, view };
+    nx.textures[slot] = (nx_texture){ img, view, w, h, NX_TEXFMT_RGBA8, 1, (int64_t)w * h * 4 };
     if ((int)slot >= nx.texture_count) nx.texture_count = (int)slot + 1;
     nx.texture_live++;
     return slot;
@@ -405,8 +407,174 @@ uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t*
     return nx_texture_load_ex(data, size, width, height, 0);
 }
 
+/* ---- textures prepared by the build ---- */
+
+#include "nx_astc.h"
+
+static sg_pixel_format nx_texfmt_sg(int32_t format, bool srgb) {
+    switch (format) {
+    case NX_TEXFMT_RGBA8: return srgb ? SG_PIXELFORMAT_SRGB8A8 : SG_PIXELFORMAT_RGBA8;
+    case NX_TEXFMT_BC1: return srgb ? SG_PIXELFORMAT_BC1_SRGBA : SG_PIXELFORMAT_BC1_RGBA;
+    case NX_TEXFMT_BC3: return srgb ? SG_PIXELFORMAT_BC3_SRGBA : SG_PIXELFORMAT_BC3_RGBA;
+    case NX_TEXFMT_BC7: return srgb ? SG_PIXELFORMAT_BC7_SRGBA : SG_PIXELFORMAT_BC7_RGBA;
+    case NX_TEXFMT_ASTC_4x4: return srgb ? SG_PIXELFORMAT_ASTC_4x4_SRGBA : SG_PIXELFORMAT_ASTC_4x4_RGBA;
+    case NX_TEXFMT_ASTC_5x5: return srgb ? SG_PIXELFORMAT_ASTC_5x5_SRGBA : SG_PIXELFORMAT_ASTC_5x5_RGBA;
+    case NX_TEXFMT_ASTC_6x6: return srgb ? SG_PIXELFORMAT_ASTC_6x6_SRGBA : SG_PIXELFORMAT_ASTC_6x6_RGBA;
+    case NX_TEXFMT_ASTC_8x8: return srgb ? SG_PIXELFORMAT_ASTC_8x8_SRGBA : SG_PIXELFORMAT_ASTC_8x8_RGBA;
+    default: return SG_PIXELFORMAT_NONE;
+    }
+}
+
+/* texels per block side (1 for RGBA8) and bytes per block; 0 for an unknown format */
+static int nx_texfmt_block(int32_t format, int* dim) {
+    switch (format) {
+    case NX_TEXFMT_RGBA8: *dim = 1; return 4;
+    case NX_TEXFMT_BC1: *dim = 4; return 8;
+    case NX_TEXFMT_BC3:
+    case NX_TEXFMT_BC7:
+    case NX_TEXFMT_ASTC_4x4: *dim = 4; return 16;
+    case NX_TEXFMT_ASTC_5x5: *dim = 5; return 16;
+    case NX_TEXFMT_ASTC_6x6: *dim = 6; return 16;
+    case NX_TEXFMT_ASTC_8x8: *dim = 8; return 16;
+    default: return 0;
+    }
+}
+
+static size_t nx_texfmt_level_size(int32_t format, int w, int h) {
+    int dim = 1;
+    int bytes = nx_texfmt_block(format, &dim);
+    return (size_t)((w + dim - 1) / dim) * (size_t)((h + dim - 1) / dim) * (size_t)bytes;
+}
+
+int32_t nx_texture_format_supported(int32_t format) {
+    if (!nx.ready) return 0;
+    sg_pixel_format f = nx_texfmt_sg(format, nx.linear);
+    if (f == SG_PIXELFORMAT_NONE) return 0;
+    sg_pixelformat_info info = sg_query_pixelformat(f);
+    return info.sample && info.filter;
+}
+
+static uint32_t nx_read_u32(const uint8_t* p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static uint32_t nx_texture_load_container(const uint8_t* d, size_t size, int32_t* width, int32_t* height) {
+    if (size < 16 || d[4] != 1) {
+        SDL_Log("nx: texture container: unknown version");
+        return 0;
+    }
+    int32_t format = d[5];
+    int flags = d[6];
+    int mips = d[7];
+    int w = (int)nx_read_u32(d + 8), h = (int)nx_read_u32(d + 12);
+    int dim = 1;
+    if (mips < 1 || mips > 16 || w <= 0 || h <= 0 || w > 16384 || h > 16384 || !nx_texfmt_block(format, &dim) ||
+        size < 16 + (size_t)mips * 4) {
+        SDL_Log("nx: texture container: bad header");
+        return 0;
+    }
+    if ((flags & NX_TEXFLAG_PREMULTIPLIED_LINEAR) && !nx.linear) {
+        SDL_Log("nx: a texture prepared for the linear colour space is used in the gamma one (rebuild the app)");
+    } else if ((flags & NX_TEXFLAG_PREMULTIPLIED) && nx.linear) {
+        SDL_Log("nx: a texture prepared for the gamma colour space is used in the linear one (rebuild the app)");
+    }
+    bool srgb = (flags & NX_TEXFLAG_COLOR) && nx.linear;
+    /* the levels follow one another, largest first: sokol takes them as one block */
+    const size_t first = 16 + (size_t)mips * 4;
+    size_t at = first;
+    int lw = w, lh = h;
+    for (int i = 0; i < mips; i++) {
+        size_t n = nx_read_u32(d + 16 + i * 4);
+        if (n != nx_texfmt_level_size(format, lw, lh) || at + n > size) {
+            SDL_Log("nx: texture container: bad level %d", i);
+            return 0;
+        }
+        at += n;
+        lw = lw > 1 ? lw / 2 : 1;
+        lh = lh > 1 ? lh / 2 : 1;
+    }
+    sg_range data = { d + first, at - first };
+    sg_pixel_format pf = nx_texfmt_sg(format, srgb);
+    sg_pixelformat_info pfi = sg_query_pixelformat(pf);
+    uint8_t* unpacked = NULL;
+    int32_t uploaded = format;
+    if (!(pfi.sample && pfi.filter)) {
+        if (format < NX_TEXFMT_ASTC_4x4) {
+            SDL_Log("nx: the device cannot sample texture format %d (the app was built for another platform)", format);
+            return 0;
+        }
+        /* no ASTC on this device: unpack every level to RGBA8 (as the GPU would decode it) */
+        size_t total = 0;
+        lw = w;
+        lh = h;
+        for (int i = 0; i < mips; i++) {
+            total += (size_t)lw * lh * 4;
+            lw = lw > 1 ? lw / 2 : 1;
+            lh = lh > 1 ? lh / 2 : 1;
+        }
+        unpacked = (uint8_t*)SDL_malloc(total);
+        if (!unpacked) return 0;
+        size_t o = 0;
+        const uint8_t* src = d + first;
+        lw = w;
+        lh = h;
+        for (int i = 0; i < mips; i++) {
+            nx_astc_decode(src, lw, lh, dim, dim, srgb, unpacked + o);
+            src += nx_texfmt_level_size(format, lw, lh);
+            o += (size_t)lw * lh * 4;
+            lw = lw > 1 ? lw / 2 : 1;
+            lh = lh > 1 ? lh / 2 : 1;
+        }
+        data = (sg_range){ unpacked, total };
+        uploaded = NX_TEXFMT_RGBA8;
+        pf = srgb ? SG_PIXELFORMAT_SRGB8A8 : SG_PIXELFORMAT_RGBA8;
+    }
+    uint32_t slot = 0;
+    for (int i = 1; i < nx.texture_count; i++) {
+        if (nx.textures[i].image.id == SG_INVALID_ID) { slot = (uint32_t)i; break; }
+    }
+    if (slot == 0) {
+        if (nx.texture_count >= NX_MAX_TEXTURES) { SDL_free(unpacked); return 0; }
+        slot = (uint32_t)nx.texture_count;
+    }
+    sg_image img = sg_make_image(&(sg_image_desc){
+        .width = w, .height = h, .num_mipmaps = mips, .pixel_format = pf, .data = data, .label = "nx-texture",
+    });
+    SDL_free(unpacked);
+    if (sg_query_image_state(img) != SG_RESOURCESTATE_VALID) return 0;
+    sg_view view = sg_make_view(&(sg_view_desc){ .texture = { .image = img } });
+    int64_t bytes = 0;
+    lw = w;
+    lh = h;
+    for (int i = 0; i < mips; i++) {
+        bytes += (int64_t)nx_texfmt_level_size(uploaded, lw, lh);
+        lw = lw > 1 ? lw / 2 : 1;
+        lh = lh > 1 ? lh / 2 : 1;
+    }
+    nx.textures[slot] = (nx_texture){ img, view, w, h, uploaded, mips, bytes };
+    if ((int)slot >= nx.texture_count) nx.texture_count = (int)slot + 1;
+    nx.texture_live++;
+    if (width) *width = w;
+    if (height) *height = h;
+    return slot;
+}
+
+int32_t nx_texture_get_info(uint32_t id, nx_texture_info* info) {
+    if (!nx.ready || !info || id >= (uint32_t)nx.texture_count || nx.textures[id].image.id == SG_INVALID_ID) return 0;
+    const nx_texture* t = &nx.textures[id];
+    *info = (nx_texture_info){ t->width, t->height, t->format, t->mips, t->bytes };
+    return 1;
+}
+
+int32_t nx_texture_slots(void) {
+    return nx.texture_count;
+}
+
 uint32_t nx_texture_load_ex(const void* data, size_t size, int32_t* width, int32_t* height, uint32_t flags) {
     if (!nx.ready) return 0;
+    if (data && size >= 4 && memcmp(data, "NXTX", 4) == 0) {
+        return nx_texture_load_container((const uint8_t*)data, size, width, height);
+    }
     int w = 0, h = 0;
     unsigned char* px = nx_image_decode(data, size, &w, &h);
     if (!px) {
@@ -616,7 +784,7 @@ int32_t nx_init(const nx_desc* desc) {
         .label = "nx-quads",
     });
     nx.sampler = sg_make_sampler(&(sg_sampler_desc){
-        .min_filter = SG_FILTER_LINEAR, .mag_filter = SG_FILTER_LINEAR,
+        .min_filter = SG_FILTER_LINEAR, .mag_filter = SG_FILTER_LINEAR, .mipmap_filter = SG_FILTER_LINEAR,
         .wrap_u = SG_WRAP_CLAMP_TO_EDGE, .wrap_v = SG_WRAP_CLAMP_TO_EDGE,
     });
     nx.ui_pipeline = nx_make_ui_pipeline(_SG_PIXELFORMAT_DEFAULT, _SG_PIXELFORMAT_DEFAULT, "nx-ui");

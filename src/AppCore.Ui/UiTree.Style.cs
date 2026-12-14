@@ -481,6 +481,7 @@ public sealed partial class UiTree
         Array.Resize(ref ForcedShown, capacity);
         Array.Resize(ref Pinned, capacity);
         Array.Resize(ref PinValue, capacity * PinStride);
+        Array.Resize(ref PinImage, capacity);
         Array.Resize(ref Tilted, capacity);
         Array.Resize(ref TiltValue, capacity * 3);
         Array.Resize(ref DrawHooks, capacity);

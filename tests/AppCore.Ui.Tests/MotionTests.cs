@@ -59,6 +59,32 @@ internal static class MotionTests
             Assert.True(t.TranslateX[b].Value == 5 && t.Opacity[b] == 1, "unpinned: back to the sheet; the rest stays pinned");
         });
 
+        Program.Add("motion: a pinned background image wins over the sheets until unpinned", () =>
+        {
+            var assets = new UiAssets(new MemoryAssetSource()
+                .Add("Assets/s.uss", ".b { width: 10px; height: 10px; background-image: url(\"a.png\"); }")
+                .Add("Assets/s.uxml", "<ui:UXML xmlns:ui=\"UnityEngine.UIElements\"><Style src=\"s.uss\" /><ui:VisualElement class=\"b\" /></ui:UXML>"));
+            var t = new UiTree { Fonts = new UiFontSet(RenderTests.TestFont()) };
+            int root = t.Create();
+            Uxml.CloneTree(t, root, assets.LoadUxml("Assets/s.uxml")!, assets, UiElementRegistry.CreateDefault());
+            UiStyle.Update(t, root);
+            int b = t.FirstChild[root];
+            int sheet = t.BackgroundImage[b];
+            Assert.True(sheet != 0, "from the sheet");
+            t.SetBackgroundImage(b, "Assets/Art/b.png");
+            UiStyle.Update(t, root);
+            Assert.True(UiNames.Get(t.BackgroundImage[b]) == "Assets/Art/b.png", "pinned");
+            t.MarkStyleDirty(b, false);
+            UiStyle.Update(t, root);
+            Assert.True(UiNames.Get(t.BackgroundImage[b]) == "Assets/Art/b.png", "a restyle keeps it");
+            t.SetBackgroundImage(b, null);
+            UiStyle.Update(t, root);
+            Assert.True(t.BackgroundImage[b] == 0, "null pins no image");
+            t.Unpin(b, UiPin.BackgroundImage);
+            UiStyle.Update(t, root);
+            Assert.True(t.BackgroundImage[b] == sheet, "unpinned: back to the sheet");
+        });
+
         Program.Add("motion: tweens onto an element, delay, ease, end", () =>
         {
             UiMotion.CancelAll();

@@ -212,7 +212,9 @@ GameBridge.Stop();                      // после цикла
 | `game.gc` | полная сборка со сжатием: управляемая память до и после (что живо, что было мусором), выделенные байты |
 | `ui.tree [--from имя] [--depth N] [--all]`, `ui.find <запрос>`, `ui.inspect <имя>` | дерево элементов |
 | `ui.text <имя>`, `ui.click <имя>`, `ui.type <имя> <текст…> [--clear]`, `ui.set <имя> [--text] [--add-class] [--remove-class] [--style]` | читать элементы и действовать на них |
+| `ui.pointer <down\|move\|up\|wheel\|tap\|drag> <x> <y> [--to x,y] [--steps N] [--button B] [--dy D] [--finger слот]` | ввод указателя в точке корня (единицы вёрстки): перетаскивание, колесо, пальцы сенсорного экрана (щипок двумя) |
 | `ui.shot` | PNG следующего кадра |
+| `textures [--top N]` | картинки в видеопамяти: размер, формат, как загружена, уровни, байты, итоги по форматам ([textures.md](textures.md)) |
 | `views.state`, `views.page <id> [--screen]`, `views.popup <id>`, `views.back`, `views.error <текст>` | навигация |
 | `app.restart [--reason]`, `app.quit` | перезапуск в том же процессе (ждёт загрузки), выход |
 

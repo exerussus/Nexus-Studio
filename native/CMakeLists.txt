@@ -16,9 +16,12 @@ FetchContent_Declare(SDL3
     GIT_TAG release-3.4.22
     GIT_SHALLOW TRUE)
 # sokol, pinned commit
+# + patches/sokol-formats.patch: BC1 sRGB, ASTC 5x5 / 6x6 / 8x8 (formats the texture import step makes); applied once
+#   (a second run finds it applied and keeps the sources as they are)
 FetchContent_Declare(sokol
     GIT_REPOSITORY https://github.com/floooh/sokol.git
-    GIT_TAG 51ef5c64c42898a9113564830f0a93457cbff426)
+    GIT_TAG 51ef5c64c42898a9113564830f0a93457cbff426
+    PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/sokol-formats.patch" -P "${CMAKE_CURRENT_SOURCE_DIR}/patches/apply.cmake")
 # stb (image decoding), pinned commit
 FetchContent_Declare(stb
     GIT_REPOSITORY https://github.com/nothings/stb.git
@@ -71,7 +74,7 @@ endforeach()
 add_custom_target(nx_shaders DEPENDS ${NX_SHADER_HEADERS})
 
 # ---- the core ----
-add_library(nx_core STATIC src/nx_core.c src/nx_sokol.c src/nx_image.c)
+add_library(nx_core STATIC src/nx_core.c src/nx_sokol.c src/nx_image.c src/nx_astc.c)
 add_dependencies(nx_core nx_shaders)
 if(NX_AUDIO)
     target_sources(nx_core PRIVATE src/nx_audio.c src/nx_vorbis.c)

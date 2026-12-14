@@ -9,7 +9,8 @@ public enum UiPin : byte
     Scale = 2,
     Rotate = 4,
     Opacity = 8,
-    All = Translate | Scale | Rotate | Opacity,
+    BackgroundImage = 16,
+    All = Translate | Scale | Rotate | Opacity | BackgroundImage,
 }
 
 /// <summary>
@@ -21,6 +22,8 @@ public enum UiPin : byte
 public sealed partial class UiTree
 {
     internal const int PinStride = 6; // translate x, y; scale x, y; rotate; opacity
+
+    internal int[] PinImage = System.Array.Empty<int>();
 
     /// <summary>Pinned properties per element (<see cref="UiPin"/> bits).</summary>
     public byte[] Pinned = System.Array.Empty<byte>();
@@ -65,6 +68,24 @@ public sealed partial class UiTree
         PinValue[i * PinStride + 5] = opacity;
         Pinned[i] |= (byte)UiPin.Opacity;
         Opacity[i] = opacity;
+        Moved(i);
+    }
+
+    /// <summary>
+    /// style.backgroundImage: a project path (or a name given to <c>AppImages.Add</c>), null for none. Interned once;
+    /// setting the same image again costs nothing.
+    /// </summary>
+    public void SetBackgroundImage(int i, string? path)
+    {
+        int id = path == null ? 0 : UiNames.Intern(path);
+        if ((Pinned[i] & (byte)UiPin.BackgroundImage) != 0 && PinImage[i] == id)
+        {
+            return;
+        }
+
+        PinImage[i] = id;
+        Pinned[i] |= (byte)UiPin.BackgroundImage;
+        BackgroundImage[i] = id;
         Moved(i);
     }
 
@@ -134,6 +155,11 @@ public sealed partial class UiTree
         if ((p & (byte)UiPin.Opacity) != 0)
         {
             cs.Opacity = PinValue[b + 5];
+        }
+
+        if ((p & (byte)UiPin.BackgroundImage) != 0)
+        {
+            cs.BackgroundImage = PinImage[i];
         }
     }
 

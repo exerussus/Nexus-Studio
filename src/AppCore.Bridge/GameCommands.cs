@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Runtime;
 using System.Text;
 using System.Text.Json.Nodes;
+using NexusStudio.AppCore;
+using NexusStudio.AppCore.App;
 using NexusStudio.AppCore.Commands;
 using NexusStudio.AppCore.Native;
 using NexusStudio.AppCore.Ui;
@@ -130,6 +132,31 @@ public static class GameCommands
             Summary = "Click an element on screen (press and release at its centre, as a finger would)",
             Args = new[] { CommandArg.Pos("name", "element: a name, a type, or classes (.a.b); :N for the Nth on screen") },
             Handler = Click,
+        });
+        r.Add(new CommandSpec
+        {
+            Name = "textures",
+            Summary = "Images in video memory: path, size, format as uploaded, levels, bytes (largest first) and totals",
+            Args = new[] { CommandArg.Opt("--top", "how many to list (20; 0 — totals only)", ArgKind.Int) },
+            Flags = CommandFlags.ReadOnly,
+            Handler = TexturesInMemory,
+        });
+        r.Add(new CommandSpec
+        {
+            Name = "ui.pointer",
+            Summary = "Raw pointer input at a point of the root: down, move, up, wheel, tap, drag (mouse, or a finger of a touch screen)",
+            Args = new[]
+            {
+                CommandArg.Pos("action", "down | move | up | wheel | tap | drag"),
+                CommandArg.Pos("x", "x in layout units of the root"),
+                CommandArg.Pos("y", "y in layout units of the root"),
+                CommandArg.Opt("--to", "drag: where to, \"x,y\""),
+                CommandArg.Opt("--steps", "drag: moves on the way (default 8)", ArgKind.Int),
+                CommandArg.Opt("--button", "mouse button: 1 primary (default), 2 middle, 3 secondary", ArgKind.Int),
+                CommandArg.Opt("--dy", "wheel: positive = away from the user (default 1)"),
+                CommandArg.Opt("--finger", "a finger of a touch screen (slot 0..9) instead of the mouse; slot 0 also moves the pointer, as on a device", ArgKind.Int),
+            },
+            Handler = Pointer,
         });
         r.Add(new CommandSpec
         {
@@ -645,6 +672,159 @@ public static class GameCommands
         c.Data["y"] = Math.Round(y, 1);
         c.Out.Append("clicked ").Append(c.Text("name")).Append(" at ").Append(F(x)).Append(',').Append(F(y)).Append('\n');
         WaitUpdates(c, 2);
+    }
+
+    private static unsafe void TexturesInMemory(CommandCall c)
+    {
+        AppImages? images = AppRunner.Images;
+        if (images == null)
+        {
+            c.Fail(Exit.Failed, "no app is running on AppRunner (its image cache is where the textures are)", Reasons.NotFound);
+            return;
+        }
+
+        var rows = new List<(string Path, NxTextureInfo Info)>();
+        images.Each((path, image) =>
+        {
+            NxTextureInfo info;
+            if (image.Texture != 0 && Nx.TextureGetInfo(image.Texture, &info) != 0)
+            {
+                rows.Add((path, info));
+            }
+        });
+        rows.Sort((a, b) => b.Info.Bytes.CompareTo(a.Info.Bytes));
+        long total = 0;
+        var byFormat = new SortedDictionary<string, (int Count, long Bytes)>(StringComparer.Ordinal);
+        foreach ((_, NxTextureInfo info) in rows)
+        {
+            total += info.Bytes;
+            string f = NxTextureFormat.Name(info.Format);
+            byFormat.TryGetValue(f, out (int Count, long Bytes) v);
+            byFormat[f] = (v.Count + 1, v.Bytes + info.Bytes);
+        }
+
+        int top = c.Int("--top", 20);
+        var list = new JsonArray();
+        for (int i = 0; i < rows.Count && i < top; i++)
+        {
+            (string path, NxTextureInfo info) = rows[i];
+            c.Out.Append(path).Append("  ").Append(info.Width).Append('x').Append(info.Height).Append(' ')
+                .Append(NxTextureFormat.Name(info.Format)).Append(info.Mips > 1 ? ", " + info.Mips + " levels" : "").Append(", ")
+                .Append(F((float)(info.Bytes / 1048576.0))).Append(" MB\n");
+            list.Add((JsonNode)new JsonObject
+            {
+                ["path"] = path,
+                ["width"] = info.Width,
+                ["height"] = info.Height,
+                ["format"] = NxTextureFormat.Name(info.Format),
+                ["mips"] = info.Mips,
+                ["bytes"] = info.Bytes,
+            });
+        }
+
+        c.Out.Append(rows.Count).Append(" textures, ").Append(F((float)(total / 1048576.0))).Append(" MB");
+        foreach (KeyValuePair<string, (int Count, long Bytes)> f in byFormat)
+        {
+            c.Out.Append("; ").Append(f.Key).Append(' ').Append(f.Value.Count).Append(" (").Append(F((float)(f.Value.Bytes / 1048576.0))).Append(" MB)");
+        }
+
+        c.Out.Append('\n');
+        c.Data["count"] = rows.Count;
+        c.Data["bytes"] = total;
+        c.Data["textures"] = list;
+    }
+
+    private static void Pointer(CommandCall c)
+    {
+        if (!Need(c, out UiSurface s))
+        {
+            return;
+        }
+
+        UiInput input = s.Input;
+        string action = c.Text("action");
+        float x = (float)c.Number("x"), y = (float)c.Number("y");
+        int button = c.Int("--button", 1);
+        int finger = c.Has("--finger") ? c.Int("--finger") : -1;
+        if (finger > 9)
+        {
+            c.Fail(Exit.BadArgs, "--finger: a slot 0..9", Reasons.BadRequest);
+            return;
+        }
+
+        switch (action)
+        {
+            case "down":
+                Press(input, UiPointerKind.Down, x, y, button, finger);
+                break;
+            case "move":
+                Press(input, UiPointerKind.Move, x, y, button, finger);
+                break;
+            case "up":
+                Press(input, UiPointerKind.Up, x, y, button, finger);
+                break;
+            case "tap":
+                Press(input, UiPointerKind.Move, x, y, button, finger);
+                Press(input, UiPointerKind.Down, x, y, button, finger);
+                Press(input, UiPointerKind.Up, x, y, button, finger);
+                break;
+            case "wheel":
+                input.PointerMove(x, y);
+                input.Wheel(x, y, 0, (float)c.Number("--dy", 1));
+                break;
+            case "drag":
+                string[] to = c.Text("--to").Split(',');
+                if (to.Length != 2 || !float.TryParse(to[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float tx)
+                    || !float.TryParse(to[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float ty))
+                {
+                    c.Fail(Exit.BadArgs, "drag needs --to x,y", Reasons.BadRequest);
+                    return;
+                }
+
+                int steps = Math.Clamp(c.Int("--steps", 8), 1, 200);
+                Press(input, UiPointerKind.Move, x, y, button, finger);
+                Press(input, UiPointerKind.Down, x, y, button, finger);
+                for (int i = 1; i <= steps; i++)
+                {
+                    Press(input, UiPointerKind.Move, x + (tx - x) * i / steps, y + (ty - y) * i / steps, button, finger);
+                }
+
+                Press(input, UiPointerKind.Up, tx, ty, button, finger);
+                break;
+            default:
+                c.Fail(Exit.BadArgs, "action: down, move, up, wheel, tap or drag", Reasons.BadRequest);
+                return;
+        }
+
+        c.Out.Append(action).Append(" at ").Append(F(x)).Append(',').Append(F(y)).Append('\n');
+        WaitUpdates(c, 2);
+    }
+
+    /// <summary> One pointer step as the app loop gives it: a finger reports itself, and slot 0 also drives the pointer. </summary>
+    private static void Press(UiInput input, UiPointerKind kind, float x, float y, int button, int finger)
+    {
+        if (finger >= 0)
+        {
+            input.Finger(kind, finger, x, y);
+            if (finger != 0)
+            {
+                return;
+            }
+        }
+
+        bool touch = finger >= 0;
+        switch (kind)
+        {
+            case UiPointerKind.Down:
+                input.PointerDown(x, y, button, touch);
+                break;
+            case UiPointerKind.Up:
+                input.PointerUp(x, y, button, touch);
+                break;
+            default:
+                input.PointerMove(x, y);
+                break;
+        }
     }
 
     private static void Type(CommandCall c)

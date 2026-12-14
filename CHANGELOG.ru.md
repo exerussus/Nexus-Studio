@@ -3,6 +3,20 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.25.0] — 2026-12-15
+
+### Добавлено
+- Шаг импорта текстур — Texture Import Settings из Unity для сборки: каждая картинка приложения уменьшается до своего Max Size, получает мипмапы (фильтр box или Kaiser), домножается на альфу для цветового пространства приложения и сжимается для платформы — BC1, BC3 или BC7 на Windows и Linux, ASTC 4x4, 5x5, 6x6 или 8x8 на Android и iOS — по правилам из `Assets/App/textures.json` (значения по умолчанию, правила по маске пути, переопределения платформ; выбор Unity для Low, Normal и High). Результаты кэшируются по содержимому и настройкам, `obj/nx-textures/textures-report.txt` перечисляет размеры на диске и в видеопамяти. `nexus-ui textures`; MSBuild `NxTextures`, `NxTexturePlatform`, `NxTexEncLib`. Нативная половина — библиотека хоста `native/texenc` (задача `native.texenc`): rgbcx и bc7enc для BC (MIT или public domain), stb_image_resize2 и кодировщик ASTC движка — перенос кодировщика Intel ISPC Texture Compressor (MIT). Документация: [textures.md](docs/ru/textures.md).
+- Ядро грузит контейнер текстуры (`NXTX`) со всеми уровнями мипмапов; на устройстве без ASTC блоки при загрузке распаковываются в RGBA8 декодером ASTC движка (`nx_astc.c`, весь профиль LDR). `nx_texture_format_supported`, `nx_texture_get_info` (`Nx.TextureGetInfo`: размер, формат, как загружена, уровни, видеопамять). К sokol применяется `native/patches/sokol-formats.patch` (BC1 sRGB, ASTC 5x5, 6x6, 8x8).
+- Мост игры: `textures [--top N]` — картинки в видеопамяти, крупные первыми, с итогами по форматам; `ui.pointer <down|move|up|wheel|tap|drag> x y` — ввод указателя, колесо, перетаскивание и пальцы (`--finger слот`) для проверки кода ввода без человека.
+- `UiTree.SetBackgroundImage(e, path)` — закреплённая фоновая картинка из кода; `AppImages.Add(name, bytes)` — картинка из байтов под именем, выбранным приложением; `AppImages.TryGet(path, out image, quiet)`; `AppImages.Each`.
+
+### Изменено
+- Сэмплер интерфейса фильтрует между уровнями мипмапов (текстуры без мипмапов рисуются как раньше).
+
+### Исправлено
+- Картинка, и указанная приложением (`NxAppFile`), и упомянутая стилем, попадала в APK дважды, и apksigner его не подписывал.
+
 ## [0.24.0] — 2026-12-14
 
 ### Добавлено

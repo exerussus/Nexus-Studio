@@ -194,6 +194,15 @@ public sealed unsafe class AppImages(string dir = "") : IUiImages, IDisposable
 {
     private readonly Dictionary<int, UiImage> cache = new();
 
+    /// <summary>The images loaded so far: project path (or name) and texture (a missing one has texture 0).</summary>
+    public void Each(Action<string, UiImage> visit)
+    {
+        foreach (KeyValuePair<int, UiImage> e in cache)
+        {
+            visit(UiNames.Get(e.Key), e.Value);
+        }
+    }
+
     /// <summary>Frees the textures (an app restarting or closing a screen set).</summary>
     public void Dispose()
     {
@@ -208,7 +217,39 @@ public sealed unsafe class AppImages(string dir = "") : IUiImages, IDisposable
         cache.Clear();
     }
 
-    public bool TryGet(int path, out UiImage image)
+    /// <summary>
+    /// An image made from bytes (PNG, JPG…: content that is not a file of the app, such as a pack's art) under a name of
+    /// the app's choosing; styles and <see cref="UiTree.SetBackgroundImage"/> then use that name. An image already
+    /// under the name is replaced. False when the bytes do not decode.
+    /// </summary>
+    public bool Add(string name, ReadOnlySpan<byte> bytes)
+    {
+        int path = UiNames.Intern(name);
+        if (cache.TryGetValue(path, out UiImage old) && old.Texture != 0)
+        {
+            Nx.TextureDestroy(old.Texture);
+        }
+
+        int w, h;
+        uint tex;
+        fixed (byte* p = bytes)
+        {
+            tex = Nx.TextureLoad(p, (nuint)bytes.Length, &w, &h);
+        }
+
+        cache[path] = new UiImage(tex, w, h);
+        return tex != 0;
+    }
+
+    /// <summary>
+    /// The image of a project path or name, loading it now (a missing one: false). <paramref name="quiet"/>: a missing
+    /// image is not logged — for probing alternatives (art by a full id, then by a shorter key).
+    /// </summary>
+    public bool TryGet(string path, out UiImage image, bool quiet = false) => TryGet(UiNames.Intern(path), out image, quiet);
+
+    public bool TryGet(int path, out UiImage image) => TryGet(path, out image, false);
+
+    public bool TryGet(int path, out UiImage image, bool quiet)
     {
         if (cache.TryGetValue(path, out image))
         {
@@ -226,7 +267,7 @@ public sealed unsafe class AppImages(string dir = "") : IUiImages, IDisposable
                 image = new UiImage(tex, w, h);
             }
         }
-        else
+        else if (!quiet)
         {
             NxUtil.Log("image not found: " + UiNames.Get(path));
         }

@@ -212,7 +212,9 @@ The game's commands:
 | `game.gc` | a full compacting collection: managed memory before and after (what is live, what was garbage), committed bytes |
 | `ui.tree [--from name] [--depth N] [--all]`, `ui.find <query>`, `ui.inspect <name>` | the element tree |
 | `ui.text <name>`, `ui.click <name>`, `ui.type <name> <text…> [--clear]`, `ui.set <name> [--text] [--add-class] [--remove-class] [--style]` | read and act on elements |
+| `ui.pointer <down\|move\|up\|wheel\|tap\|drag> <x> <y> [--to x,y] [--steps N] [--button B] [--dy D] [--finger slot]` | raw pointer input at a point of the root (layout units): drags, the wheel, fingers of a touch screen (pinch with two) |
 | `ui.shot` | a PNG of the next frame |
+| `textures [--top N]` | images in video memory: size, format as uploaded, levels, bytes, totals by format ([textures.md](textures.md)) |
 | `views.state`, `views.page <id> [--screen]`, `views.popup <id>`, `views.back`, `views.error <text>` | navigation |
 | `app.restart [--reason]`, `app.quit` | restart in the same process (waits for the boot), quit |
 
