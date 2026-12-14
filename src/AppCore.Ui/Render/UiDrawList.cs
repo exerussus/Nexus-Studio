@@ -17,8 +17,8 @@ public static class UiQuadKind
 }
 
 /// <summary>
-/// One drawing primitive, 128 bytes, the same layout as nx_ui_quad in the native core. A rectangle in its
-/// own space placed on screen by screen = (M00*x + M01*y + Tx, M10*x + M11*y + Ty).
+/// One drawing primitive, 144 bytes, the same layout as nx_ui_quad in the native core. A rectangle in its
+/// own space placed on screen by screen = (M00*x + M01*y + Tx, M10*x + M11*y + Ty) / (Px*x + Py*y + 1).
 /// Colours are RGBA8 with red in the lowest byte, straight alpha.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
@@ -37,6 +37,11 @@ public unsafe struct UiQuad
     public fixed uint BorderColor[4];
     public float RangeX, RangeY;
     public float Soft;
+    /// <summary>
+    /// Perspective (the projective row of the transform): screen = (M·p + T) / (Px*x + Py*y + 1); 0, 0 = affine.
+    /// </summary>
+    public float Px, Py;
+    private float pad0, pad1;
 }
 
 /// <summary>Quads drawn with one texture and one scissor rectangle (framebuffer pixels); same layout as nx_ui_batch.</summary>

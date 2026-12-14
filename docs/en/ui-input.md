@@ -29,7 +29,7 @@ UI events are typed streams (`Events<T>`): no names, no strings, read in batches
 | `UiTextChanged` | the text of a field changed |
 | `UiSubmit` | Enter in a field |
 | `UiFocusChanged` | a field got or lost focus |
-| `UiPointer` | raw down, up, move and wheel with the element under the pointer (written only when someone reads) |
+| `UiPointer` | raw down, up, move and wheel with the element under the pointer (written only when someone reads). `PointerId` 0 is the pointer (the mouse, or the first finger acting as one); every finger of a touch screen also comes on its own with `PointerId` 1 + its slot, its move and up naming the element it went down on — two-finger gestures read these. Capturing a pointer is the reader's: it follows the ids it cares about |
 
 ```csharp
 EventReader clicks = Events<UiClick>.Subscribe();

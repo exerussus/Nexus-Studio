@@ -3,6 +3,15 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.24.0] — 2026-12-14
+
+### Added
+- Motion: `UiMotion` — tweens of an element's translate, scale, rotate and opacity or of any value through `IUiMotionListener`; eases (Quad, Cubic, Sine, Back, Bounce, Elastic), delay, loops (restart, yoyo), clocks with their own speed and pause, punch and shake, completion; struct handles, no allocations once warm. The app loop runs them and draws while any runs. Docs: [ui-motion.md](docs/en/ui-motion.md).
+- Pins: `UiTree.SetTranslate`, `SetScale`, `SetRotate`, `SetOpacity`, `Unpin` — numeric code style for the properties that change every frame (UI Toolkit's style.translate, …): no USS text, no restyle, no layout; it stays over the style sheets.
+- Perspective: `UiTree.SetTilt(e, perspective, rotateX, rotateY)` turns an element with its subtree in 3D; quads get a projective row (`Px`, `Py`; the quad is 144 bytes), drawn perspective-correct and hit through the inverse transform (`UiAffine` is projective).
+- Custom drawing: `UiTree.SetDrawHook(e, IUiDrawHook, key)` with `UiPaint.Rect` and `UiPaint.Image` (a part of a texture, a tint, hard edges for seamless tiles); `UiTree.Repaint`.
+- Multi-touch: every finger comes as `UiPointer` with `PointerId` 1 + its slot (`NX_EV_FINGER_DOWN/MOVE/UP`); the first one still moves the pointer.
+
 ## [0.23.0] — 2026-12-14
 
 ### Added

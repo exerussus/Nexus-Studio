@@ -39,6 +39,18 @@ Every primitive is one 128-byte instanced quad: a rectangle in its own space and
 
 Boxes sample no texture, so they join whatever batch is open; a batch changes only when a glyph or image needs another texture, or when the clip changes. A typical screen is a handful of draw calls.
 
+## Perspective and custom drawing
+
+- `t.SetTilt(e, perspective, rotateX, rotateY)` turns an element with its subtree about its transform-origin and shows
+  it in perspective (CSS `perspective(d) rotateX() rotateY()`; UI Toolkit has no 3D). A quad's transform is then
+  projective (`Px`, `Py`: screen = (M·p + T) / (Px·x + Py·y + 1)); the GPU interpolates perspective-correctly, edges
+  stay anti-aliased by screen-space derivatives, hit testing inverts the same transform. Layout is not affected.
+- `t.SetDrawHook(e, hook, key)` draws the element's own content as well (UI Toolkit's `generateVisualContent`): the
+  `IUiDrawHook` gets a `UiPaint` with `Rect` and `Image` (a part of a texture, a tint, hard edges for seamless tiles)
+  in the element's coordinates, placed with its transform and opacity; `t.Repaint(e)` asks for it again.
+- Nine-slice patches meet without seams: the edges a patch shares with the next are drawn without anti-aliasing
+  (`UiQuadKind.HardLeft`… in an image quad's `Aux`).
+
 ## Fonts
 
 `UiFont.FromMsdfJson` reads the JSON written by msdf-atlas-gen (MSDF or MTSDF atlas); the host uploads the atlas and sets `UiFont.Texture`. `UiFontSet` maps `-unity-font-definition` / `-unity-font` paths to fonts and has a default. Text elements measure through the tree's fonts (`UiTree.Fonts`).

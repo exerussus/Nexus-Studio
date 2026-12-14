@@ -310,6 +310,36 @@ public sealed class UiInput
         }
     }
 
+    private readonly int[] fingerTarget = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+
+    /// <summary>
+    /// One finger of a touch screen (<paramref name="slot"/> 0..9): only reported as <see cref="UiPointer"/> with
+    /// PointerId 1 + slot — the UI itself follows the pointer, which the first finger also moves.
+    /// </summary>
+    public void Finger(UiPointerKind kind, int slot, float x, float y)
+    {
+        if ((uint)slot >= (uint)fingerTarget.Length)
+        {
+            return;
+        }
+
+        if (kind == UiPointerKind.Down)
+        {
+            fingerTarget[slot] = UiHit.Pick(t, root, x, y);
+        }
+
+        if (Events<UiPointer>.HasReaders)
+        {
+            int target = fingerTarget[slot];
+            Events<UiPointer>.Write(new UiPointer(t, target >= 0 && t.Alive[target] ? target : -1, kind, true, 0, x, y, 0, 0, 1 + slot));
+        }
+
+        if (kind == UiPointerKind.Up)
+        {
+            fingerTarget[slot] = -1;
+        }
+    }
+
     /// <summary>The pointer left the window: hover goes away.</summary>
     public void PointerLeave()
     {

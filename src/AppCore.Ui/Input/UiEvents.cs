@@ -134,7 +134,12 @@ public enum UiPointerKind : byte
     Wheel = 3,
 }
 
-/// <summary>Raw pointer events with the element under the pointer, for custom elements (written only when read).</summary>
+/// <summary>
+/// Raw pointer events with the element under the pointer, for custom elements (written only when read).
+/// PointerId 0 is the pointer (the mouse, or the first finger acting as one, with Touch set); every finger of a touch
+/// screen also comes on its own with PointerId 1 + its slot (two-finger gestures read these). A finger's Move and Up
+/// name the element it went down on. Capturing is the reader's: it follows the ids it cares about.
+/// </summary>
 public readonly struct UiPointer
 {
     public readonly int Tree;
@@ -142,16 +147,18 @@ public readonly struct UiPointer
     public readonly UiPointerKind Kind;
     public readonly bool Touch;
     public readonly int Button;
+    public readonly int PointerId;
     /// <summary>Layout units; for Wheel, Dx/Dy are the wheel amounts.</summary>
     public readonly float X, Y, Dx, Dy;
 
-    public UiPointer(UiTree t, int target, UiPointerKind kind, bool touch, int button, float x, float y, float dx, float dy)
+    public UiPointer(UiTree t, int target, UiPointerKind kind, bool touch, int button, float x, float y, float dx, float dy, int pointerId = 0)
     {
         Tree = t.TreeId;
         Target = target >= 0 ? t.Id(target) : ElementId.None;
         Kind = kind;
         Touch = touch;
         Button = button;
+        PointerId = pointerId;
         X = x;
         Y = y;
         Dx = dx;

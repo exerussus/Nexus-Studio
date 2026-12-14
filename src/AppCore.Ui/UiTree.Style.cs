@@ -406,6 +406,9 @@ public sealed partial class UiTree
         InlineSheet[i] = CodeSheet[i] = -1;
         codeCss[i] = null;
         ForcedShown[i] = false;
+        Pinned[i] = 0;
+        Tilted[i] = false;
+        DrawHooks[i] = null;
         VarScope[i] = ScopeParent[i] = -1;
         StyleState[i] = StyleDirty.Subtree;
     }
@@ -476,6 +479,12 @@ public sealed partial class UiTree
         Array.Resize(ref CodeSheet, capacity);
         Array.Resize(ref codeCss, capacity);
         Array.Resize(ref ForcedShown, capacity);
+        Array.Resize(ref Pinned, capacity);
+        Array.Resize(ref PinValue, capacity * PinStride);
+        Array.Resize(ref Tilted, capacity);
+        Array.Resize(ref TiltValue, capacity * 3);
+        Array.Resize(ref DrawHooks, capacity);
+        Array.Resize(ref DrawHookKey, capacity);
         Array.Resize(ref StyleState, capacity);
         Array.Resize(ref VarScope, capacity);
         Array.Resize(ref ScopeParent, capacity);

@@ -20,6 +20,7 @@ in vec4 col_t;
 in vec4 col_r;
 in vec4 col_b;
 in vec3 extra;    // MSDF range / atlas size (x, y), softness
+in vec2 persp;    // projective row of the transform: w = persp.x * x + persp.y * y + 1 (0, 0: affine)
 
 out vec4 lp;              // local position from the centre (xy), half size (zw)
 out vec2 tex;
@@ -33,6 +34,7 @@ flat out vec4 v_b;
 flat out vec4 v_misc;     // kind, aux, softness, one screen pixel in local units
 flat out vec4 v_uvb;      // uv bounds (min xy, max xy)
 flat out vec2 v_range;
+flat out float v_projective;  // 1: the pixel size comes from derivatives (it changes across the quad)
 
 // sRGB → linear light, for the linear colour space (texels are decoded by the sampler there)
 vec4 colour(vec4 c) {
@@ -53,7 +55,10 @@ void main() {
     vec4 g = vec4((hard & 1) != 0 ? 0.0 : grow, (hard & 2) != 0 ? 0.0 : grow, (hard & 4) != 0 ? 0.0 : grow, (hard & 8) != 0 ? 0.0 : grow);
     vec2 p = rect.xy - g.xy + c * (rect.zw + g.xy + g.zw);
     vec2 s = vec2(xform.x * p.x + xform.y * p.y + params.x, xform.z * p.x + xform.w * p.y + params.y);
-    gl_Position = vec4(s.x / screen.x * 2.0 - 1.0, 1.0 - s.y / screen.y * 2.0, 0.0, 1.0);
+    // projective: clip w carries the perspective divide, so the GPU interpolates perspective-correctly
+    float w = persp.x * p.x + persp.y * p.y + 1.0;
+    gl_Position = vec4(s.x / screen.x * 2.0 - w, w - s.y / screen.y * 2.0, 0.0, w);
+    v_projective = (persp.x != 0.0 || persp.y != 0.0) ? 1.0 : 0.0;
     vec2 half_size = rect.zw * 0.5;
     lp = vec4(p - rect.xy - half_size, half_size);
     vec2 t = (p - rect.xy) / max(rect.zw, vec2(1e-6));
@@ -87,6 +92,7 @@ flat in vec4 v_b;
 flat in vec4 v_misc;
 flat in vec4 v_uvb;
 flat in vec2 v_range;
+flat in float v_projective;
 
 out vec4 frag_color;
 
@@ -109,7 +115,9 @@ void main() {
     // sampled for every kind: derivatives must stay defined for every pixel
     vec4 s = texture(sampler2D(atlas, smp), clamp(tex, v_uvb.xy, v_uvb.zw));
     float kind = v_misc.x;
-    float px = v_misc.w;
+    // under perspective one screen pixel covers a different amount of the quad across it
+    vec2 dx = dFdx(lp.xy), dy = dFdy(lp.xy);
+    float px = v_projective > 0.5 ? max(0.5 * (length(dx) + length(dy)), 1e-4) : v_misc.w;
     vec2 p = lp.xy;
     vec2 h = lp.zw;
 

@@ -40,6 +40,11 @@ enum {
     NX_EV_FOCUS_LOST = 15,
     NX_EV_MOUSE_WHEEL = 16,  /* x, y: pointer; edit_start/edit_length unused; wheel in wheel_x/wheel_y */
     NX_EV_MOUSE_LEAVE = 17,  /* the pointer left the window */
+    /* every finger of a touch screen on its own (the first one also moves the pointer, as a mouse with
+       NX_POINTER_TOUCH): button = the finger's slot 0..9 while it is down, x, y in framebuffer pixels */
+    NX_EV_FINGER_DOWN = 18,
+    NX_EV_FINGER_MOVE = 19,
+    NX_EV_FINGER_UP = 20,
 };
 
 /* nx_event.mods of MOUSE_MOVE / MOUSE_DOWN / MOUSE_UP */
@@ -93,8 +98,9 @@ typedef struct nx_info {
 } nx_info;
 
 /*
-    128 bytes: one UI quad, drawn instanced. The quad is a rectangle in its own space, placed on screen by
-    a 2D affine transform: screen = (m00*x + m01*y + tx, m10*x + m11*y + ty).
+    144 bytes: one UI quad, drawn instanced. The quad is a rectangle in its own space, placed on screen by
+    a 2D projective transform: screen = (m00*x + m01*y + tx, m10*x + m11*y + ty) / (persp_x*x + persp_y*y + 1)
+    (persp 0, 0: affine).
     Colours are RGBA8 with red in the lowest byte, straight alpha.
     kind 0, box: rounded rectangle (per-corner radii) with per-side borders and border colours.
     kind 1, glyph: MSDF glyph; border_l is the outline colour, aux the outline width in pixels,
@@ -113,6 +119,8 @@ typedef struct nx_ui_quad {
     uint32_t border_color[4]; /* left, top, right, bottom */
     float range_x, range_y;   /* MSDF distance range / atlas size (glyphs) */
     float soft;
+    float persp_x, persp_y;   /* projective row: screen = (m·p + t) / (persp_x*x + persp_y*y + 1); 0, 0 = affine */
+    float pad[2];
 } nx_ui_quad;
 
 /* A run of quads drawn with one texture and one scissor rectangle (framebuffer pixels, top-left origin). */

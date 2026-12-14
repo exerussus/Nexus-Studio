@@ -32,6 +32,7 @@
 #define NX_MAX_QUADS 16384
 #define NX_MAX_TEXTURES 512
 #define NX_MAX_MESHES 64
+#define NX_MAX_FINGERS 10
 
 typedef struct {
     sg_image image;
@@ -81,6 +82,8 @@ static struct {
     int texture_live;
     nx_mesh meshes[NX_MAX_MESHES];
     int mesh_count;
+    SDL_FingerID fingers[NX_MAX_FINGERS];
+    bool finger_down[NX_MAX_FINGERS];
     char capture_path[512];
     bool capture_wanted;
     unsigned char* capture_pixels;
@@ -517,6 +520,7 @@ static sg_pipeline nx_make_ui_pipeline(sg_pixel_format color, sg_pixel_format de
                 [ATTR_ui_col_r] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 8 },
                 [ATTR_ui_col_b] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 12 },
                 [ATTR_ui_extra] = { .format = SG_VERTEXFORMAT_FLOAT3, .offset = offsetof(nx_ui_quad, range_x) },
+                [ATTR_ui_persp] = { .format = SG_VERTEXFORMAT_FLOAT2, .offset = offsetof(nx_ui_quad, persp_x) },
             },
         },
         .primitive_type = SG_PRIMITIVETYPE_TRIANGLE_STRIP,
@@ -720,6 +724,37 @@ static bool nx_translate(const SDL_Event* ev, nx_event* o, float density) {
             o->x = e.button.x * density;
             o->y = e.button.y * density;
             return true;
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED: {
+            /* fingers get small slots while they are down (SDL's ids are 64-bit and keep growing) */
+            int slot = -1, empty = -1;
+            for (int i = 0; i < NX_MAX_FINGERS; i++) {
+                if (nx.fingers[i] == e.tfinger.fingerID && nx.finger_down[i]) { slot = i; break; }
+                if (!nx.finger_down[i] && empty < 0) empty = i;
+            }
+            if (e.type == SDL_EVENT_FINGER_DOWN) {
+                if (slot < 0) slot = empty;
+                if (slot < 0) return false; /* more fingers than slots */
+                nx.fingers[slot] = e.tfinger.fingerID;
+                nx.finger_down[slot] = true;
+                o->type = NX_EV_FINGER_DOWN;
+            } else {
+                if (slot < 0) return false;
+                if (e.type == SDL_EVENT_FINGER_MOTION) {
+                    o->type = NX_EV_FINGER_MOVE;
+                } else {
+                    nx.finger_down[slot] = false;
+                    o->type = NX_EV_FINGER_UP;
+                }
+            }
+            o->button = slot;
+            o->mods = NX_POINTER_TOUCH;
+            o->x = e.tfinger.x * (float)nx.width;
+            o->y = e.tfinger.y * (float)nx.height;
+            return true;
+        }
         case SDL_EVENT_MOUSE_WHEEL:
             o->type = NX_EV_MOUSE_WHEEL;
             o->x = e.wheel.mouse_x * density;

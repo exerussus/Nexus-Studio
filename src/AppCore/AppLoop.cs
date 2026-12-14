@@ -330,6 +330,17 @@ public static unsafe class AppLoop
             lastUpdate = now;
             app.OnUpdate(time);
 
+            // motions advance after the app's update (it may start some) and before styles and drawing; a suspended
+            // app's motions wait (time spent in the background does not play them out)
+            if (Suspended)
+            {
+                UiMotion.Hold(now);
+            }
+            else if (UiMotion.Update(now))
+            {
+                AppFrame.Animate(0.05);
+            }
+
             if (!Suspended)
             {
                 long s0 = Stopwatch.GetTimestamp();
@@ -502,6 +513,15 @@ public sealed class UiSurface
                 break;
             case NxEventType.MouseWheel:
                 Input.Wheel(x, y, e.WheelX, e.WheelY);
+                break;
+            case NxEventType.FingerDown:
+                Input.Finger(UiPointerKind.Down, e.Button, x, y);
+                break;
+            case NxEventType.FingerMove:
+                Input.Finger(UiPointerKind.Move, e.Button, x, y);
+                break;
+            case NxEventType.FingerUp:
+                Input.Finger(UiPointerKind.Up, e.Button, x, y);
                 break;
             case NxEventType.MouseLeave:
             case NxEventType.FocusLost:

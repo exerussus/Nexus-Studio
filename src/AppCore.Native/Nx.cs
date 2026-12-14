@@ -23,6 +23,10 @@ public static class NxEventType
     public const uint FocusLost = 15;
     public const uint MouseWheel = 16;
     public const uint MouseLeave = 17;
+    /// <summary>A finger of a touch screen (every one; the first also moves the pointer): Button = its slot 0..9.</summary>
+    public const uint FingerDown = 18;
+    public const uint FingerMove = 19;
+    public const uint FingerUp = 20;
 }
 
 /// <summary>Bits of <see cref="NxEvent.Mods"/> for mouse events (mirror of NX_POINTER_*).</summary>
@@ -117,8 +121,8 @@ public static class NxQuadKind
 }
 
 /// <summary>
-/// One UI quad, 128 bytes (mirror of nx_ui_quad). A rectangle in its own space placed on screen by
-/// screen = (M00*x + M01*y + Tx, M10*x + M11*y + Ty). Colours are RGBA8 with red in the lowest byte.
+/// One UI quad, 144 bytes (mirror of nx_ui_quad). A rectangle in its own space placed on screen by
+/// screen = (M00*x + M01*y + Tx, M10*x + M11*y + Ty) / (Px*x + Py*y + 1). Colours are RGBA8 with red in the lowest byte.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public unsafe struct NxUiQuad
@@ -136,6 +140,11 @@ public unsafe struct NxUiQuad
     public fixed uint BorderColor[4];
     public float RangeX, RangeY;
     public float Soft;
+    /// <summary>
+    /// Perspective (the projective row of the transform): screen = (M·p + T) / (Px*x + Py*y + 1); 0, 0 = affine.
+    /// </summary>
+    public float Px, Py;
+    private float pad0, pad1;
 }
 
 /// <summary>Quads drawn with one texture and one scissor rectangle (mirror of nx_ui_batch).</summary>

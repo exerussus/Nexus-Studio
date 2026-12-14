@@ -25,7 +25,11 @@ public interface IUiImages
 /// <summary>2D affine transform: screen = (A*x + B*y + Tx, C*x + D*y + Ty).</summary>
 public readonly struct UiAffine
 {
-    public readonly float A, B, C, D, Tx, Ty;
+    /// <summary>
+    /// The 3×3 matrix [A B Tx; C D Ty; G H 1]: screen = (A x + B y + Tx, C x + D y + Ty) / (G x + H y + 1). G = H = 0
+    /// for every transform UI Toolkit has; perspective (<see cref="UiTree.SetTilt"/>) makes them non-zero.
+    /// </summary>
+    public readonly float A, B, C, D, Tx, Ty, G, H;
 
     public UiAffine(float a, float b, float c, float d, float tx, float ty)
     {
@@ -35,33 +39,85 @@ public readonly struct UiAffine
         D = d;
         Tx = tx;
         Ty = ty;
+        G = H = 0;
+    }
+
+    public UiAffine(float a, float b, float c, float d, float tx, float ty, float g, float h)
+    {
+        A = a;
+        B = b;
+        C = c;
+        D = d;
+        Tx = tx;
+        Ty = ty;
+        G = g;
+        H = h;
     }
 
     public static UiAffine Scale(float s) => new(s, 0, 0, s, 0, 0);
 
+    /// <summary>Has a perspective part.</summary>
+    public bool IsProjective => G != 0 || H != 0;
+
     /// <summary>This transform after <paramref name="m"/> (m is applied first).</summary>
-    public UiAffine Then(in UiAffine m) =>
-        new(A * m.A + B * m.C, A * m.B + B * m.D, C * m.A + D * m.C, C * m.B + D * m.D, A * m.Tx + B * m.Ty + Tx, C * m.Tx + D * m.Ty + Ty);
+    public UiAffine Then(in UiAffine m)
+    {
+        if (!IsProjective && !m.IsProjective)
+        {
+            return new(A * m.A + B * m.C, A * m.B + B * m.D, C * m.A + D * m.C, C * m.B + D * m.D, A * m.Tx + B * m.Ty + Tx, C * m.Tx + D * m.Ty + Ty);
+        }
 
-    public UiAffine Translated(float x, float y) => new(A, B, C, D, A * x + B * y + Tx, C * x + D * y + Ty);
+        // 3×3 product, scaled back to a 1 in the corner
+        float a = A * m.A + B * m.C + Tx * m.G, b = A * m.B + B * m.D + Tx * m.H, tx = A * m.Tx + B * m.Ty + Tx;
+        float c = C * m.A + D * m.C + Ty * m.G, d = C * m.B + D * m.D + Ty * m.H, ty = C * m.Tx + D * m.Ty + Ty;
+        float g = G * m.A + H * m.C + m.G, h = G * m.B + H * m.D + m.H, k = G * m.Tx + H * m.Ty + 1;
+        float inv = MathF.Abs(k) > 1e-12f ? 1 / k : 1;
+        return new(a * inv, b * inv, c * inv, d * inv, tx * inv, ty * inv, g * inv, h * inv);
+    }
 
-    public float X(float x, float y) => A * x + B * y + Tx;
+    public UiAffine Translated(float x, float y) => IsProjective
+        ? Then(new UiAffine(1, 0, 0, 1, x, y))
+        : new(A, B, C, D, A * x + B * y + Tx, C * x + D * y + Ty);
 
-    public float Y(float x, float y) => C * x + D * y + Ty;
+    public float X(float x, float y) => IsProjective ? (A * x + B * y + Tx) / W(x, y) : A * x + B * y + Tx;
 
-    public bool IsAxisAligned => B == 0 && C == 0;
+    public float Y(float x, float y) => IsProjective ? (C * x + D * y + Ty) / W(x, y) : C * x + D * y + Ty;
+
+    private float W(float x, float y)
+    {
+        float w = G * x + H * y + 1;
+        return MathF.Abs(w) > 1e-6f ? w : 1e-6f;
+    }
+
+    public bool IsAxisAligned => B == 0 && C == 0 && G == 0 && H == 0;
 
     /// <summary>The inverse transform (identity when this one is singular).</summary>
     public UiAffine Inverse()
     {
-        float det = A * D - B * C;
-        if (MathF.Abs(det) < 1e-12f)
+        if (!IsProjective)
+        {
+            float det = A * D - B * C;
+            if (MathF.Abs(det) < 1e-12f)
+            {
+                return new UiAffine(1, 0, 0, 1, 0, 0);
+            }
+
+            float ia = D / det, ib = -B / det, ic = -C / det, id = A / det;
+            return new UiAffine(ia, ib, ic, id, -(ia * Tx + ib * Ty), -(ic * Tx + id * Ty));
+        }
+
+        // adjugate of [A B Tx; C D Ty; G H 1]
+        float m00 = D - Ty * H, m01 = Tx * H - B, m02 = B * Ty - Tx * D;
+        float m10 = Ty * G - C, m11 = A - Tx * G, m12 = Tx * C - A * Ty;
+        float m20 = C * H - D * G, m21 = B * G - A * H, m22 = A * D - B * C;
+        float full = A * m00 + B * m10 + Tx * m20;
+        if (MathF.Abs(full) < 1e-12f || MathF.Abs(m22) < 1e-12f)
         {
             return new UiAffine(1, 0, 0, 1, 0, 0);
         }
 
-        float ia = D / det, ib = -B / det, ic = -C / det, id = A / det;
-        return new UiAffine(ia, ib, ic, id, -(ia * Tx + ib * Ty), -(ic * Tx + id * Ty));
+        float s = 1 / m22;
+        return new UiAffine(m00 * s, m01 * s, m10 * s, m11 * s, m02 * s, m12 * s, m20 * s, m21 * s);
     }
 }
 
@@ -191,6 +247,12 @@ public sealed class UiRenderer
             {
                 DrawText(t, e, m, w, h, opacity, list);
             }
+
+            if (t.DrawHooks[e] is { } hook)
+            {
+                var paint = new UiPaint(list, m, opacity, e, w, h);
+                hook.Draw(t.DrawHookKey[e], ref paint);
+            }
         }
 
         if (t.FirstChild[e] < 0)
@@ -268,7 +330,7 @@ public sealed class UiRenderer
     }
 
     internal static bool HasTransform(UiTree t, int e) =>
-        t.Rotate[e] != 0 || t.ScaleX[e] != 1 || t.ScaleY[e] != 1 || t.TranslateX[e].Value != 0 || t.TranslateY[e].Value != 0;
+        t.Rotate[e] != 0 || t.ScaleX[e] != 1 || t.ScaleY[e] != 1 || t.TranslateX[e].Value != 0 || t.TranslateY[e].Value != 0 || t.Tilted[e];
 
     /// <summary>translate, rotate and scale about transform-origin (UI Toolkit order: scale, then rotate, then translate).</summary>
     internal static UiAffine Local(UiTree t, int e, float w, float h)
@@ -279,8 +341,28 @@ public sealed class UiRenderer
         float cos = MathF.Cos(rad), sin = MathF.Sin(rad);
         float sx = t.ScaleX[e], sy = t.ScaleY[e];
         float a = cos * sx, b = -sin * sy, c = sin * sx, d = cos * sy;
-        // p' = T(o + translate) * R * S * T(-o) * p
-        return new UiAffine(a, b, c, d, ox + tx - (a * ox + b * oy), oy + ty - (c * ox + d * oy));
+        if (!t.Tilted[e])
+        {
+            // p' = T(o + translate) * R * S * T(-o) * p
+            return new UiAffine(a, b, c, d, ox + tx - (a * ox + b * oy), oy + ty - (c * ox + d * oy));
+        }
+
+        // p' = T(o + translate) * P * R * S * T(-o) * p: P is the plane turned about the origin (rotateY, then rotateX,
+        // as CSS composes them) and seen from the perspective distance in front of it
+        UiAffine rs = new(a, b, c, d, -(a * ox + b * oy), -(c * ox + d * oy));
+        return new UiAffine(1, 0, 0, 1, ox + tx, oy + ty).Then(Tilt(t, e)).Then(rs);
+    }
+
+    /// <summary>The perspective of a tilted element about its own origin (see <see cref="UiTree.SetTilt"/>).</summary>
+    private static UiAffine Tilt(UiTree t, int e)
+    {
+        int k = e * 3;
+        float distance = t.TiltValue[k], ax = t.TiltValue[k + 1] * (MathF.PI / 180f), ay = t.TiltValue[k + 2] * (MathF.PI / 180f);
+        float sa = MathF.Sin(ax), ca = MathF.Cos(ax), sb = MathF.Sin(ay), cb = MathF.Cos(ay);
+        // (x, y, 0) → rotateY → rotateX: X = x cos β; Y = y cos α + x sin β sin α; Z = y sin α − x sin β cos α (z to the viewer)
+        // perspective d: screen = (X, Y) · d / (d − Z)  →  w = 1 − Z / d
+        float inv = distance > 0 ? 1 / distance : 0;
+        return new UiAffine(cb, 0, sb * sa, ca, 0, 0, sb * ca * inv, -sa * inv);
     }
 
     private static float Resolve(Length l, float reference)
@@ -313,6 +395,8 @@ public sealed class UiRenderer
         return new Clip { X = x0, Y = y0, W = Math.Max(0, x1 - x0), H = Math.Max(0, y1 - y0) };
     }
 
+    internal static void Place(ref UiQuad q, in UiAffine m) => SetTransform(ref q, m);
+
     private static unsafe void SetTransform(ref UiQuad q, in UiAffine m)
     {
         q.M00 = m.A;
@@ -321,6 +405,8 @@ public sealed class UiRenderer
         q.M11 = m.D;
         q.Tx = m.Tx;
         q.Ty = m.Ty;
+        q.Px = m.G;
+        q.Py = m.H;
     }
 
     /// <summary>Corner radii (tl, tr, br, bl) resolved and scaled down so adjacent corners do not overlap (CSS rule).</summary>
@@ -811,7 +897,7 @@ public sealed class UiRenderer
     }
 
     /// <summary>Screen pixels per local unit of a transform.</summary>
-    private static float PixelSize(in UiAffine m) => MathF.Sqrt(MathF.Abs(m.A * m.D - m.B * m.C));
+    private static float PixelSize(in UiAffine m) => MathF.Sqrt(MathF.Abs(m.A * m.D - m.B * m.C)); // at the origin under perspective
 
     private static unsafe void Glyph(UiDrawList list, UiFont font, int g, float x, float baseline, float size, in UiAffine m, uint color, float weight,
         float outlineWidth, uint outline, float soft)

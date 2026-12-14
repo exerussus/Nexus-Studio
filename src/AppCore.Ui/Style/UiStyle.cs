@@ -166,6 +166,11 @@ public static class UiStyle
             cs.Display = Display.Flex;
         }
 
+        if (t.Pinned[i] != 0)
+        {
+            t.ApplyPins(i, ref cs); // before transitions: a pinned value is shown as it is, never transitioned to
+        }
+
         UiTransitions.Intercept(t, i, ref cs);
         ComputedStyle.Change change = cs.Store(t, i);
         t.Styled[i] = true;

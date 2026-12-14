@@ -262,6 +262,7 @@ public static unsafe class AppRunner
         Events<UiValueChanged>.Unsubscribe(ref values);
         Events<AppSignal>.Unsubscribe(ref signals);
         Events<UiClick>.Unsubscribe(ref clicks);
+        UiMotion.CancelAll(); // they hold the old tree and the app's listeners
         AppLoop.RemoveSurface(Surface);
         Images.Dispose();
         Views.Dispose();

@@ -83,6 +83,40 @@ internal static class InputTests
 
     public static void Register()
     {
+        Program.Add("input: fingers come with their ids and the element they went down on", () =>
+        {
+            Screen s = Make(".a { width: 100px; height: 100px; } .b { width: 100px; height: 100px; }",
+                "<ui:VisualElement name=\"a\" class=\"a\" /><ui:VisualElement name=\"b\" class=\"b\" />");
+            UiTree t = s.T;
+            int a = s.Find("a"), b = s.Find("b");
+            EventReader pointers = Events<UiPointer>.Subscribe();
+            try
+            {
+                s.Input.Finger(UiPointerKind.Down, 0, CX(t, a), CY(t, a));
+                s.Input.Finger(UiPointerKind.Down, 1, CX(t, b), CY(t, b));
+                s.Input.Finger(UiPointerKind.Move, 0, CX(t, b), CY(t, b));
+                s.Input.Finger(UiPointerKind.Up, 1, 5, 5);
+                int n = 0;
+                foreach (ref readonly UiPointer p in Events<UiPointer>.Read(pointers))
+                {
+                    switch (n++)
+                    {
+                        case 0: Assert.True(p.PointerId == 1 && p.Kind == UiPointerKind.Down && p.Touch && p.Target == t.Id(a), "first finger on a"); break;
+                        case 1: Assert.True(p.PointerId == 2 && p.Target == t.Id(b), "second finger on b"); break;
+                        case 2: Assert.True(p.PointerId == 1 && p.Kind == UiPointerKind.Move && p.Target == t.Id(a), "a finger's move names where it went down"); break;
+                        case 3: Assert.True(p.PointerId == 2 && p.Kind == UiPointerKind.Up && p.Target == t.Id(b), "up names it too"); break;
+                    }
+                }
+
+                Assert.True(n == 4, "four finger events, got " + n);
+                Assert.True((t.Pseudo[a] & PseudoState.Active) == 0, "fingers alone do not press anything: the pointer does");
+            }
+            finally
+            {
+                Events<UiPointer>.Unsubscribe(ref pointers);
+            }
+        });
+
         Program.Add("input: picking follows picking-mode, overflow, offsets and transforms", () =>
         {
             var t = new UiTree();

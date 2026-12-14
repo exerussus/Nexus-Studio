@@ -47,8 +47,52 @@ internal static class RenderTests
     {
         Program.Add("render: quad and batch match the native layout", () =>
         {
-            Assert.True(sizeof(UiQuad) == 128, "UiQuad is " + sizeof(UiQuad) + " bytes");
+            Assert.True(sizeof(UiQuad) == 144, "UiQuad is " + sizeof(UiQuad) + " bytes");
             Assert.True(sizeof(UiBatch) == 32, "UiBatch is " + sizeof(UiBatch) + " bytes");
+        });
+
+        Program.Add("render: a draw hook adds its own quads in the element's space", () =>
+        {
+            var (t, root) = Screen(".b { position: absolute; left: 10px; top: 20px; width: 100px; height: 50px; opacity: 0.5; }", "<ui:VisualElement class=\"b\" />");
+            int b = t.FirstChild[root];
+            var hook = new Tiles();
+            t.SetDrawHook(b, hook, 3);
+            var list = new UiDrawList();
+            new UiRenderer().Build(t, root, list);
+            Assert.True(hook.Key == 3 && hook.W == 100 && hook.H == 50, "called with its key and the element's box");
+            Assert.True(list.QuadCount == 2 && list.Quads[0].Kind == UiQuadKind.Image && list.Quads[1].Kind == UiQuadKind.Box, "an image and a box, got " + list.QuadCount);
+            UiQuad q = list.Quads[0];
+            Assert.True(q.Tx == 10 + 5 && q.Ty == 20 && q.U1 == 0.5f && q.Aux == UiQuadKind.HardRight, "placed in the element, uv and hard edge");
+            Assert.True((q.Fill >> 24) == 128, "faded with the element's opacity");
+            Assert.True(list.BatchCount == 1 && list.Batches[0].Texture == 9, "the image's texture, the box joins its batch");
+        });
+
+        Program.Add("render: a tilted element is drawn and hit in perspective", () =>
+        {
+            var (t, root) = Screen(".board { position: absolute; left: 50px; top: 50px; width: 200px; height: 100px; background-color: red;"
+                                   + " transform-origin: 50% 100%; } .cell { width: 20px; height: 20px; background-color: blue; }",
+                "<ui:VisualElement class=\"board\"><ui:VisualElement class=\"cell\" /></ui:VisualElement>");
+            int board = t.FirstChild[root], cell = t.FirstChild[board];
+            t.SetTilt(board, 400, 30, 0);
+            var list = new UiDrawList();
+            new UiRenderer().Build(t, root, list);
+            UiQuad q = list.Quads[0];
+            Assert.True(q.Px == 0 && q.Py != 0, "rotate-x: a projective row in y only, got " + q.Px + ", " + q.Py);
+            UiAffine m = UiHit.ToRoot(t, board);
+            float topW = m.X(200, 0) - m.X(0, 0), bottomW = m.X(200, 100) - m.X(0, 100);
+            Assert.Near(200, bottomW, "the bottom edge (the axis) keeps its width", 1e-3f);
+            Assert.True(topW < bottomW - 10 && m.Y(0, 0) > 50 + 1, "the top leans away: narrower and lower, " + topW + " at y " + m.Y(0, 0));
+            // the top-left cell: its middle on screen, back through the perspective
+            float sx = UiHit.ToRoot(t, cell).X(10, 10), sy = UiHit.ToRoot(t, cell).Y(10, 10);
+            Assert.True(UiHit.Pick(t, root, sx, sy) == cell, "the cell's projected middle hits the cell");
+            Assert.True(UiHit.Pick(t, root, 52, 52) != board && UiHit.Pick(t, root, 52, 52) != cell, "the corner cut off by the perspective hits nothing of the board");
+            UiHit.ToLocal(t, cell, sx, sy, out float lx, out float ly);
+            Assert.Near(10, lx, "back to local x", 1e-2f);
+            Assert.Near(10, ly, "back to local y", 1e-2f);
+            t.ClearTilt(board);
+            list.Clear();
+            new UiRenderer().Build(t, root, list);
+            Assert.True(list.Quads[0].Px == 0 && list.Quads[0].Py == 0, "untilted: affine again");
         });
 
         Program.Add("render: box with radii, borders and opacity", () =>
@@ -258,5 +302,20 @@ internal static class RenderTests
         }
 
         return string.Join(" ", parts);
+    }
+
+    private sealed class Tiles : IUiDrawHook
+    {
+        public int Key;
+        public float W, H;
+
+        public void Draw(int key, ref UiPaint paint)
+        {
+            Key = key;
+            W = paint.Width;
+            H = paint.Height;
+            paint.Image(new UiImage(9, 64, 64), 5, 0, 20, 20, 0, 0, 0.5f, 1, Color4.White, UiQuadKind.HardRight);
+            paint.Rect(0, 30, 10, 10, Color4.White);
+        }
     }
 }
