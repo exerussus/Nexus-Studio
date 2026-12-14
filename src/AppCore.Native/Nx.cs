@@ -200,6 +200,16 @@ public static unsafe partial class Nx
     [LibraryImport(Lib, EntryPoint = "nx_set_window_mode")]
     public static partial void SetWindowMode(int mode, int width, int height);
 
+    public const int ColorSpaceGamma = 0, ColorSpaceLinear = 1;
+
+    /// <summary>
+    /// Colour space of the drawing: gamma (default) or linear — colours decoded to linear light, colour textures loaded
+    /// from then on sRGB, the frame blended in linear light and encoded to sRGB on the way to the screen (as a Unity
+    /// project in the Linear colour space). 0 on success; 2 when the device has no fitting target.
+    /// </summary>
+    [LibraryImport(Lib, EntryPoint = "nx_set_color_space")]
+    public static partial int SetColorSpace(int space);
+
     [LibraryImport(Lib, EntryPoint = "nx_set_vsync")]
     public static partial void SetVsync(int vsync);
 

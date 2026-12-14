@@ -542,6 +542,9 @@ public sealed class UiRenderer
                 q.V0 = vs[j];
                 q.V1 = vs[j + 1];
                 q.Fill = tint;
+                // edges shared with a drawn neighbour patch are hard (not anti-aliased), or the seam shows
+                q.Aux = (i > 0 && xs[i] > xs[i - 1] ? UiQuadKind.HardLeft : 0) + (j > 0 && ys[j] > ys[j - 1] ? UiQuadKind.HardTop : 0)
+                    + (i < 2 && xs[i + 2] > xs[i + 1] ? UiQuadKind.HardRight : 0) + (j < 2 && ys[j + 2] > ys[j + 1] ? UiQuadKind.HardBottom : 0);
                 SetTransform(ref q, m);
             }
         }

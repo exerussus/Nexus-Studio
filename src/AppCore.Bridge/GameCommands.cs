@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime;
 using System.Text;
 using System.Text.Json.Nodes;
 using NexusStudio.AppCore.Commands;
@@ -85,6 +86,7 @@ public static class GameCommands
             Handler = Ready,
         });
         r.Add(new CommandSpec { Name = "game.counts", Summary = "What a restart must give back: event readers, textures, surfaces, managed memory", Flags = CommandFlags.ReadOnly, Handler = Counts });
+        r.Add(new CommandSpec { Name = "game.gc", Summary = "Managed memory before and after a full compacting collection: what is live and what was garbage", Handler = Collect });
         r.Add(new CommandSpec
         {
             Name = "ui.tree",
@@ -453,6 +455,25 @@ public static class GameCommands
         c.Out.Append("event readers ").Append(EventReaders.Total).Append(", textures ").Append(Nx.TextureLive())
             .Append(", surfaces ").Append(AppLoop.SurfaceCount).Append(", managed ").Append(GC.GetTotalMemory(false) / 1024).Append(" KB, restarts ")
             .Append(AppRestart.Last.Count).Append('\n');
+    }
+
+    private static void Collect(CommandCall c)
+    {
+        long before = GC.GetTotalMemory(false);
+        GCMemoryInfo was = GC.GetGCMemoryInfo();
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        long after = GC.GetTotalMemory(false);
+        GCMemoryInfo now = GC.GetGCMemoryInfo();
+        c.Data["before"] = before;
+        c.Data["after"] = after;
+        c.Data["committedBefore"] = was.TotalCommittedBytes;
+        c.Data["committedAfter"] = now.TotalCommittedBytes;
+        c.Data["collections"] = GC.CollectionCount(0);
+        c.Out.Append("managed ").Append(before / 1024).Append(" KB → ").Append(after / 1024).Append(" KB live; committed ")
+            .Append(was.TotalCommittedBytes / 1024).Append(" KB → ").Append(now.TotalCommittedBytes / 1024).Append(" KB; gen0 collections ")
+            .Append(GC.CollectionCount(0) - 1).Append(" before this one\n");
     }
 
     // ------------------------------------------------------------------ UI

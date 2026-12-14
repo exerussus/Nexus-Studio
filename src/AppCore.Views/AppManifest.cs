@@ -48,6 +48,11 @@ public sealed class AppManifest
         public string? Theme;
         /// <summary>Layout units across the screen ("scale with screen size, match width"); 0 = the runner's default.</summary>
         public float ReferenceWidth;
+        /// <summary>
+        /// Blend in linear light, as a Unity project in the Linear colour space draws ("colorSpace": "linear"); false =
+        /// gamma, the default.
+        /// </summary>
+        public bool Linear;
         /// <summary>Type name of the root element, for themes that select it (UI Toolkit: UIDocumentRootElement).</summary>
         public string? RootType;
         /// <summary>Full type names of layer elements: full-screen ones and those inside the safe area.</summary>
@@ -265,6 +270,9 @@ public sealed class AppManifest
                     break;
                 case "rootType" when r.TokenType == JsonTokenType.String:
                     Ui.RootType = r.GetString();
+                    break;
+                case "colorSpace" when r.TokenType == JsonTokenType.String && r.GetString() is "linear" or "gamma":
+                    Ui.Linear = r.GetString() == "linear";
                     break;
                 case "referenceWidth" when r.TokenType == JsonTokenType.Number:
                     Ui.ReferenceWidth = r.GetSingle();

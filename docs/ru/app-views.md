@@ -26,6 +26,7 @@ Id — латинские буквы, цифры, `_` и `-`, уникальны
 "ui": {
   "theme": "Assets/App/UIToolkit/AppTheme.tss",
   "referenceWidth": 1920,
+  "colorSpace": "linear",
   "rootType": "UIDocumentRootElement",
   "layers": [ "Game.Views.FullLayer" ], "safeLayers": [ "Game.Views.SafeLayer" ],
   "hostTypes": [ "Game.Views.FragmentHost" ],
@@ -35,6 +36,10 @@ Id — латинские буквы, цифры, `_` и `-`, уникальны
 
 - **theme** — путь темы (`.tss`) в проекте; без него — встроенная тема движка.
 - **referenceWidth** — сколько единиц вёрстки поперёк экрана («scale with screen size, match width» в UI Toolkit).
+- **colorSpace** — `gamma` (по умолчанию) или `linear`: смешивать в линейном свете, как рисует Unity-проект в Linear
+  color space (полупрозрачные заливки, затемнения и мягкие края выходят как там). Стоит одного полноэкранного прохода
+  на каждый нарисованный кадр; если кадр не рисуется — ничего. Устройство без подходящей цели рисует в gamma и пишет
+  об этом в лог.
 - **rootType** — имя типа корневого элемента, для тем, которые его выбирают.
 - **layers**, **safeLayers** — типы элементов-слоёв на весь экран и внутри безопасной зоны.
 - **hostTypes** — типы хостов фрагментов другого рантайма (как `RegisterHostType`).

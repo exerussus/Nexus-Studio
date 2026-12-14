@@ -99,7 +99,8 @@ typedef struct nx_info {
     kind 0, box: rounded rectangle (per-corner radii) with per-side borders and border colours.
     kind 1, glyph: MSDF glyph; border_l is the outline colour, aux the outline width in pixels,
             radius[0] extra weight (faux bold) in pixels, soft the edge softness (shadows) in pixels.
-    kind 2, image: texture sampled over uv, multiplied by fill, clipped to the rounded rectangle.
+    kind 2, image: texture sampled over uv, multiplied by fill, clipped to the rounded rectangle; aux = the edges
+            drawn without anti-aliasing (1 left, 2 top, 4 right, 8 bottom: shared with the next nine-slice patch).
 */
 typedef struct nx_ui_quad {
     float x, y, w, h;
@@ -160,6 +161,14 @@ NX_API void nx_set_vsync(int32_t vsync);
 #define NX_WINDOW_FULLSCREEN 1
 #define NX_WINDOW_BORDERLESS 2
 NX_API void nx_set_window_mode(int32_t mode, int32_t width, int32_t height);
+/* Colour space of the drawing. Gamma (the default): colours and textures blend as stored, in sRGB values. Linear:
+   colours are decoded to linear light, colour textures loaded from then on are sRGB textures, the frame blends in
+   linear light in its own target and is written to the screen encoded to sRGB (one more pass per drawn frame) — as
+   a Unity project in the Linear colour space draws. Load colour textures after choosing it. 0 on success; 2 when the
+   device has no fitting target (drawing stays in gamma). */
+#define NX_COLOR_SPACE_GAMMA 0
+#define NX_COLOR_SPACE_LINEAR 1
+NX_API int32_t nx_set_color_space(int32_t space);
 NX_API void nx_get_info(nx_info* info);
 NX_API void nx_frame(const nx_frame_desc* frame);
 /* Seconds since nx_init, monotonic. */

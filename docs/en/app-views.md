@@ -26,6 +26,7 @@ The optional `ui` section says how the layouts are shown, so that screens writte
 "ui": {
   "theme": "Assets/App/UIToolkit/AppTheme.tss",
   "referenceWidth": 1920,
+  "colorSpace": "linear",
   "rootType": "UIDocumentRootElement",
   "layers": [ "Game.Views.FullLayer" ], "safeLayers": [ "Game.Views.SafeLayer" ],
   "hostTypes": [ "Game.Views.FragmentHost" ],
@@ -35,6 +36,10 @@ The optional `ui` section says how the layouts are shown, so that screens writte
 
 - **theme** — the project path of the theme (`.tss`); without it the engine's built-in theme.
 - **referenceWidth** — layout units across the screen (UI Toolkit's "scale with screen size, match width").
+- **colorSpace** — `gamma` (the default) or `linear`: blend in linear light, as a Unity project in the Linear colour
+  space draws (semi-transparent fills, dimmers and soft edges then come out as there). Costs one more full-screen pass
+  per drawn frame; nothing when no frame is drawn. A device without a fitting render target stays in gamma and says so
+  in the log.
 - **rootType** — the type name of the root element, for themes that select it.
 - **layers**, **safeLayers** — element types that are full-screen layers and layers inside the safe area.
 - **hostTypes** — fragment host types of another runtime (as `RegisterHostType`).

@@ -62,9 +62,25 @@ public static unsafe class AppRunner
         }
     }
 
+    private static bool WindowSize(string? text, out int width, out int height)
+    {
+        width = height = 0;
+        int x = text?.IndexOfAny(['x', 'X']) ?? -1;
+        return x > 0
+            && int.TryParse(text!.AsSpan(0, x), NumberStyles.None, CultureInfo.InvariantCulture, out width)
+            && int.TryParse(text.AsSpan(x + 1), NumberStyles.None, CultureInfo.InvariantCulture, out height)
+            && width > 0 && height > 0;
+    }
+
     private static int RunCore(in AppSpec app)
     {
         spec = app;
+        // NX_WINDOW=WxH: the window's size for a run (checks and screenshots at a given size or aspect, e.g. portrait)
+        if (WindowSize(Environment.GetEnvironmentVariable("NX_WINDOW"), out int w, out int h))
+        {
+            (spec.Width, spec.Height) = (w, h);
+        }
+
         AppConfig config = AppConfig.Default(spec.Title ?? spec.Name);
         (config.Width, config.Height) = (spec.Width, spec.Height);
         config.Policy.Mode = spec.Mode;
@@ -147,6 +163,12 @@ public static unsafe class AppRunner
         Tree = new UiTree(Math.Max(spec.TreeCapacity, 64)) { Fonts = fonts };
         Root = Tree.Create();
         AppManifest.UiSettings ui = Manifest.Ui;
+        // before any image is loaded: colour textures follow the colour space they are loaded in
+        if (Nx.SetColorSpace(ui.Linear ? Nx.ColorSpaceLinear : Nx.ColorSpaceGamma) != 0)
+        {
+            NxUtil.Log(spec.Name + ": no linear colour space on this device; drawing in gamma");
+        }
+
         string? themePath = spec.Theme ?? ui.Theme;
         UiStyleSheet? theme = themePath != null ? Assets.LoadSheet(themePath) : UiTheme.Default;
         if (theme == null)

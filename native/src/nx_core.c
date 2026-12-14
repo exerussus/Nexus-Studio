@@ -26,6 +26,8 @@
 #include "sokol_gfx.h"
 #include "ui.glsl.h"
 #include "mesh.glsl.h"
+#include "blit.glsl.h"
+#include <math.h>
 
 #define NX_MAX_QUADS 16384
 #define NX_MAX_TEXTURES 512
@@ -65,6 +67,15 @@ static struct {
     sg_pipeline ui_pipeline;
     sg_pipeline mesh_pipeline;
     sg_sampler sampler;
+    /* linear colour space (nx_set_color_space): the frame is drawn in linear light into lin_color, colour
+       textures are sRGB, and a last pass writes the frame to the screen encoded to sRGB */
+    bool linear;
+    sg_pixel_format lin_format;
+    sg_image lin_color, lin_depth;
+    sg_view lin_color_att, lin_depth_att, lin_color_tex;
+    int lin_w, lin_h;
+    sg_pipeline ui_pipeline_lin, mesh_pipeline_lin, blit_pipeline;
+    sg_sampler blit_sampler;
     nx_texture textures[NX_MAX_TEXTURES];
     int texture_count;
     int texture_live;
@@ -320,7 +331,7 @@ static int nx_capture_impl(const char* path) {
 /* ------------------------------------------------------------------ resources */
 
 /* slots are reused after nx_texture_destroy; texture_count is the high-water mark (0 is the white pixel) */
-static uint32_t nx_add_texture(int w, int h, const void* rgba) {
+static uint32_t nx_add_texture_fmt(int w, int h, const void* rgba, sg_pixel_format format) {
     uint32_t slot = 0;
     for (int i = 1; i < nx.texture_count; i++) {
         if (nx.textures[i].image.id == SG_INVALID_ID) { slot = (uint32_t)i; break; }
@@ -330,7 +341,7 @@ static uint32_t nx_add_texture(int w, int h, const void* rgba) {
         slot = (uint32_t)nx.texture_count;
     }
     sg_image img = sg_make_image(&(sg_image_desc){
-        .width = w, .height = h, .pixel_format = SG_PIXELFORMAT_RGBA8,
+        .width = w, .height = h, .pixel_format = format,
         .data = { .ptr = rgba, .size = (size_t)w * (size_t)h * 4 },
         .label = "nx-texture",
     });
@@ -340,6 +351,21 @@ static uint32_t nx_add_texture(int w, int h, const void* rgba) {
     if ((int)slot >= nx.texture_count) nx.texture_count = (int)slot + 1;
     nx.texture_live++;
     return slot;
+}
+
+static uint32_t nx_add_texture(int w, int h, const void* rgba) {
+    return nx_add_texture_fmt(w, h, rgba, SG_PIXELFORMAT_RGBA8);
+}
+
+/* sRGB transfer: 8-bit code → linear light, and back */
+static float nx_srgb_decode(float c) {
+    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+}
+
+static unsigned char nx_srgb_encode(float c) {
+    c = c <= 0.0f ? 0.0f : c >= 1.0f ? 1.0f : c;
+    float e = c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
+    return (unsigned char)(e * 255.0f + 0.5f);
 }
 
 void nx_texture_destroy(uint32_t id) {
@@ -384,15 +410,34 @@ uint32_t nx_texture_load_ex(const void* data, size_t size, int32_t* width, int32
         SDL_Log("nx: image decode failed");
         return 0;
     }
-    /* premultiplied alpha: filtering at transparent edges stays clean and matches the UI blend */
-    for (size_t i = 0, n = (flags & NX_TEXTURE_STRAIGHT) ? 0 : (size_t)w * (size_t)h; i < n; i++) {
-        unsigned char* p = px + i * 4;
-        unsigned a = p[3];
-        p[0] = (unsigned char)((p[0] * a + 127) / 255);
-        p[1] = (unsigned char)((p[1] * a + 127) / 255);
-        p[2] = (unsigned char)((p[2] * a + 127) / 255);
+    bool colour = !(flags & NX_TEXTURE_STRAIGHT);
+    if (colour && nx.linear) {
+        /* linear colour space: an sRGB texture, the sampler decodes it; premultiplied in linear light (then encoded
+           back), so filtering and the blend both work in linear light */
+        static float decode[256];
+        if (decode[255] == 0.0f) {
+            for (int i = 0; i < 256; i++) decode[i] = nx_srgb_decode((float)i / 255.0f);
+        }
+        for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) {
+            unsigned char* p = px + i * 4;
+            unsigned a = p[3];
+            if (a == 255) continue;
+            float f = (float)a / 255.0f;
+            p[0] = nx_srgb_encode(decode[p[0]] * f);
+            p[1] = nx_srgb_encode(decode[p[1]] * f);
+            p[2] = nx_srgb_encode(decode[p[2]] * f);
+        }
+    } else if (colour) {
+        /* premultiplied alpha: filtering at transparent edges stays clean and matches the UI blend */
+        for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) {
+            unsigned char* p = px + i * 4;
+            unsigned a = p[3];
+            p[0] = (unsigned char)((p[0] * a + 127) / 255);
+            p[1] = (unsigned char)((p[1] * a + 127) / 255);
+            p[2] = (unsigned char)((p[2] * a + 127) / 255);
+        }
     }
-    uint32_t t = nx_add_texture(w, h, px);
+    uint32_t t = nx_add_texture_fmt(w, h, px, colour && nx.linear ? SG_PIXELFORMAT_SRGB8A8 : SG_PIXELFORMAT_RGBA8);
     nx_image_free(px);
     if (width) *width = w;
     if (height) *height = h;
@@ -450,6 +495,59 @@ static void nx_update_size(void) {
     SDL_GetWindowSizeInPixels(nx.window, &nx.width, &nx.height);
     if (nx.width < 1) nx.width = 1;
     if (nx.height < 1) nx.height = 1;
+}
+
+/* ------------------------------------------------------------------ pipelines */
+
+static sg_pipeline nx_make_ui_pipeline(sg_pixel_format color, sg_pixel_format depth, const char* label) {
+    return sg_make_pipeline(&(sg_pipeline_desc){
+        .shader = sg_make_shader(ui_shader_desc(sg_query_backend())),
+        .layout = {
+            .buffers[0] = { .stride = sizeof(nx_ui_quad), .step_func = SG_VERTEXSTEP_PER_INSTANCE },
+            .attrs = {
+                [ATTR_ui_rect] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, x) },
+                [ATTR_ui_uv] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, u0) },
+                [ATTR_ui_radii] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, radius) },
+                [ATTR_ui_borders] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, border) },
+                [ATTR_ui_xform] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, m00) },
+                [ATTR_ui_params] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, tx) },
+                [ATTR_ui_fill] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, fill) },
+                [ATTR_ui_col_l] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) },
+                [ATTR_ui_col_t] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 4 },
+                [ATTR_ui_col_r] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 8 },
+                [ATTR_ui_col_b] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 12 },
+                [ATTR_ui_extra] = { .format = SG_VERTEXFORMAT_FLOAT3, .offset = offsetof(nx_ui_quad, range_x) },
+            },
+        },
+        .primitive_type = SG_PRIMITIVETYPE_TRIANGLE_STRIP,
+        /* the shader outputs premultiplied alpha */
+        .colors[0].blend = {
+            .enabled = true,
+            .src_factor_rgb = SG_BLENDFACTOR_ONE, .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+            .src_factor_alpha = SG_BLENDFACTOR_ONE, .dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
+        },
+        .colors[0].pixel_format = color,
+        .depth = { .pixel_format = depth, .compare = SG_COMPAREFUNC_ALWAYS, .write_enabled = false },
+        .label = label,
+    });
+}
+
+static sg_pipeline nx_make_mesh_pipeline(sg_pixel_format color, sg_pixel_format depth, const char* label) {
+    return sg_make_pipeline(&(sg_pipeline_desc){
+        .shader = sg_make_shader(mesh_shader_desc(sg_query_backend())),
+        .layout = {
+            .attrs = {
+                [ATTR_mesh_pos] = { .format = SG_VERTEXFORMAT_FLOAT3 },
+                [ATTR_mesh_normal] = { .format = SG_VERTEXFORMAT_FLOAT3 },
+            },
+        },
+        .index_type = SG_INDEXTYPE_UINT16,
+        .cull_mode = SG_CULLMODE_BACK,
+        .face_winding = SG_FACEWINDING_CCW,
+        .colors[0].pixel_format = color,
+        .depth = { .pixel_format = depth, .compare = SG_COMPAREFUNC_LESS_EQUAL, .write_enabled = true },
+        .label = label,
+    });
 }
 
 int32_t nx_init(const nx_desc* desc) {
@@ -517,49 +615,8 @@ int32_t nx_init(const nx_desc* desc) {
         .min_filter = SG_FILTER_LINEAR, .mag_filter = SG_FILTER_LINEAR,
         .wrap_u = SG_WRAP_CLAMP_TO_EDGE, .wrap_v = SG_WRAP_CLAMP_TO_EDGE,
     });
-    nx.ui_pipeline = sg_make_pipeline(&(sg_pipeline_desc){
-        .shader = sg_make_shader(ui_shader_desc(sg_query_backend())),
-        .layout = {
-            .buffers[0] = { .stride = sizeof(nx_ui_quad), .step_func = SG_VERTEXSTEP_PER_INSTANCE },
-            .attrs = {
-                [ATTR_ui_rect] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, x) },
-                [ATTR_ui_uv] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, u0) },
-                [ATTR_ui_radii] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, radius) },
-                [ATTR_ui_borders] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, border) },
-                [ATTR_ui_xform] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, m00) },
-                [ATTR_ui_params] = { .format = SG_VERTEXFORMAT_FLOAT4, .offset = offsetof(nx_ui_quad, tx) },
-                [ATTR_ui_fill] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, fill) },
-                [ATTR_ui_col_l] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) },
-                [ATTR_ui_col_t] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 4 },
-                [ATTR_ui_col_r] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 8 },
-                [ATTR_ui_col_b] = { .format = SG_VERTEXFORMAT_UBYTE4N, .offset = offsetof(nx_ui_quad, border_color) + 12 },
-                [ATTR_ui_extra] = { .format = SG_VERTEXFORMAT_FLOAT3, .offset = offsetof(nx_ui_quad, range_x) },
-            },
-        },
-        .primitive_type = SG_PRIMITIVETYPE_TRIANGLE_STRIP,
-        /* the shader outputs premultiplied alpha */
-        .colors[0].blend = {
-            .enabled = true,
-            .src_factor_rgb = SG_BLENDFACTOR_ONE, .dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-            .src_factor_alpha = SG_BLENDFACTOR_ONE, .dst_factor_alpha = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,
-        },
-        .depth = { .compare = SG_COMPAREFUNC_ALWAYS, .write_enabled = false },
-        .label = "nx-ui",
-    });
-    nx.mesh_pipeline = sg_make_pipeline(&(sg_pipeline_desc){
-        .shader = sg_make_shader(mesh_shader_desc(sg_query_backend())),
-        .layout = {
-            .attrs = {
-                [ATTR_mesh_pos] = { .format = SG_VERTEXFORMAT_FLOAT3 },
-                [ATTR_mesh_normal] = { .format = SG_VERTEXFORMAT_FLOAT3 },
-            },
-        },
-        .index_type = SG_INDEXTYPE_UINT16,
-        .cull_mode = SG_CULLMODE_BACK,
-        .face_winding = SG_FACEWINDING_CCW,
-        .depth = { .compare = SG_COMPAREFUNC_LESS_EQUAL, .write_enabled = true },
-        .label = "nx-mesh",
-    });
+    nx.ui_pipeline = nx_make_ui_pipeline(_SG_PIXELFORMAT_DEFAULT, _SG_PIXELFORMAT_DEFAULT, "nx-ui");
+    nx.mesh_pipeline = nx_make_mesh_pipeline(_SG_PIXELFORMAT_DEFAULT, _SG_PIXELFORMAT_DEFAULT, "nx-mesh");
 
     /* texture 0: one white pixel, so untextured quads still have something bound */
     static const uint8_t white[4] = { 255, 255, 255, 255 };
@@ -821,6 +878,80 @@ void nx_text_input(int32_t enable, float x, float y, float w, float h) {
     }
 }
 
+/* ------------------------------------------------------------------ colour space */
+
+static void nx_linear_release_target(void) {
+    if (nx.lin_color_att.id) sg_destroy_view(nx.lin_color_att);
+    if (nx.lin_color_tex.id) sg_destroy_view(nx.lin_color_tex);
+    if (nx.lin_depth_att.id) sg_destroy_view(nx.lin_depth_att);
+    if (nx.lin_color.id) sg_destroy_image(nx.lin_color);
+    if (nx.lin_depth.id) sg_destroy_image(nx.lin_depth);
+    nx.lin_color = nx.lin_depth = (sg_image){ 0 };
+    nx.lin_color_att = nx.lin_color_tex = nx.lin_depth_att = (sg_view){ 0 };
+    nx.lin_w = nx.lin_h = 0;
+}
+
+/* the linear target at the size of the screen; made again when the size changes */
+static bool nx_linear_target(void) {
+    if (nx.lin_color.id && nx.lin_w == nx.width && nx.lin_h == nx.height) return true;
+    nx_linear_release_target();
+    if (nx.width <= 0 || nx.height <= 0) return false;
+    nx.lin_color = sg_make_image(&(sg_image_desc){
+        .usage = { .color_attachment = true }, .width = nx.width, .height = nx.height,
+        .pixel_format = nx.lin_format, .label = "nx-linear-color",
+    });
+    nx.lin_depth = sg_make_image(&(sg_image_desc){
+        .usage = { .depth_stencil_attachment = true }, .width = nx.width, .height = nx.height,
+        .pixel_format = SG_PIXELFORMAT_DEPTH_STENCIL, .label = "nx-linear-depth",
+    });
+    nx.lin_color_att = sg_make_view(&(sg_view_desc){ .color_attachment = { .image = nx.lin_color } });
+    nx.lin_color_tex = sg_make_view(&(sg_view_desc){ .texture = { .image = nx.lin_color } });
+    nx.lin_depth_att = sg_make_view(&(sg_view_desc){ .depth_stencil_attachment = { .image = nx.lin_depth } });
+    nx.lin_w = nx.width;
+    nx.lin_h = nx.height;
+    return sg_query_image_state(nx.lin_color) == SG_RESOURCESTATE_VALID && sg_query_image_state(nx.lin_depth) == SG_RESOURCESTATE_VALID;
+}
+
+static bool nx_can_draw_into(sg_pixel_format f) {
+    sg_pixelformat_info i = sg_query_pixelformat(f);
+    return i.render && i.blend && i.sample;
+}
+
+int32_t nx_set_color_space(int32_t space) {
+    if (!nx.ready) return 1;
+    if (space != NX_COLOR_SPACE_LINEAR) {
+        nx.linear = false;
+        nx_linear_release_target();
+        return 0;
+    }
+    if (nx.linear) return 0;
+    if (!nx.lin_format) {
+        /* 8-bit sRGB keeps the bandwidth of an ordinary target; a float one where sRGB targets do not blend */
+        nx.lin_format = nx_can_draw_into(SG_PIXELFORMAT_SRGB8A8) ? SG_PIXELFORMAT_SRGB8A8
+                      : nx_can_draw_into(SG_PIXELFORMAT_RGBA16F) ? SG_PIXELFORMAT_RGBA16F : SG_PIXELFORMAT_NONE;
+        if (nx.lin_format == SG_PIXELFORMAT_NONE || !sg_query_pixelformat(SG_PIXELFORMAT_SRGB8A8).filter) {
+            SDL_Log("nx: no render target for the linear colour space on this device; drawing in gamma");
+            nx.lin_format = SG_PIXELFORMAT_NONE;
+            return 2;
+        }
+        nx.ui_pipeline_lin = nx_make_ui_pipeline(nx.lin_format, SG_PIXELFORMAT_DEPTH_STENCIL, "nx-ui-linear");
+        nx.mesh_pipeline_lin = nx_make_mesh_pipeline(nx.lin_format, SG_PIXELFORMAT_DEPTH_STENCIL, "nx-mesh-linear");
+        nx.blit_pipeline = sg_make_pipeline(&(sg_pipeline_desc){
+            .shader = sg_make_shader(blit_shader_desc(sg_query_backend())),
+            .depth = { .compare = SG_COMPAREFUNC_ALWAYS, .write_enabled = false },
+            .label = "nx-blit",
+        });
+        nx.blit_sampler = sg_make_sampler(&(sg_sampler_desc){
+            .min_filter = SG_FILTER_NEAREST, .mag_filter = SG_FILTER_NEAREST,
+            .wrap_u = SG_WRAP_CLAMP_TO_EDGE, .wrap_v = SG_WRAP_CLAMP_TO_EDGE,
+        });
+    } else if (nx.lin_format == SG_PIXELFORMAT_NONE) {
+        return 2;
+    }
+    nx.linear = true;
+    return 0;
+}
+
 /* ------------------------------------------------------------------ frame */
 
 void nx_frame(const nx_frame_desc* f) {
@@ -835,17 +966,28 @@ void nx_frame(const nx_frame_desc* f) {
         quad_count = 0;
     }
 
-    sg_begin_pass(&(sg_pass){
-        .action = {
-            .colors[0] = { .load_action = SG_LOADACTION_CLEAR,
-                           .clear_value = { f->clear[0], f->clear[1], f->clear[2], f->clear[3] } },
-            .depth = { .load_action = SG_LOADACTION_CLEAR, .clear_value = 1.0f },
-        },
-        .swapchain = nx_swapchain(),
-    });
+    bool linear = nx.linear && nx_linear_target();
+    sg_color clear = { f->clear[0], f->clear[1], f->clear[2], f->clear[3] };
+    if (linear) {
+        clear.r = nx_srgb_decode(clear.r);
+        clear.g = nx_srgb_decode(clear.g);
+        clear.b = nx_srgb_decode(clear.b);
+    }
+    sg_pass_action action = {
+        .colors[0] = { .load_action = SG_LOADACTION_CLEAR, .clear_value = clear },
+        .depth = { .load_action = SG_LOADACTION_CLEAR, .clear_value = 1.0f },
+    };
+    if (linear) {
+        sg_begin_pass(&(sg_pass){
+            .action = action,
+            .attachments = { .colors[0] = nx.lin_color_att, .depth_stencil = nx.lin_depth_att },
+        });
+    } else {
+        sg_begin_pass(&(sg_pass){ .action = action, .swapchain = nx_swapchain() });
+    }
 
     if (f->mesh_count > 0 && f->meshes) {
-        sg_apply_pipeline(nx.mesh_pipeline);
+        sg_apply_pipeline(linear ? nx.mesh_pipeline_lin : nx.mesh_pipeline);
         for (int i = 0; i < f->mesh_count; i++) {
             const nx_mesh_draw* d = &f->meshes[i];
             if (d->mesh == 0 || (int)d->mesh >= nx.mesh_count) continue;
@@ -855,6 +997,9 @@ void nx_frame(const nx_frame_desc* f) {
             memcpy(p.mvp, d->mvp, sizeof(p.mvp));
             memcpy(p.model, d->model, sizeof(p.model));
             memcpy(p.color, d->color, sizeof(p.color));
+            if (linear) {
+                for (int c = 0; c < 3; c++) p.color[c] = nx_srgb_decode(p.color[c]);
+            }
             memcpy(p.light, d->light, sizeof(p.light));
             sg_apply_uniforms(UB_mesh_params, &SG_RANGE(p));
             sg_draw(0, m->index_count, 1);
@@ -862,8 +1007,8 @@ void nx_frame(const nx_frame_desc* f) {
     }
 
     if (quad_count > 0) {
-        sg_apply_pipeline(nx.ui_pipeline);
-        ui_params_t u = { .screen = { (float)nx.width, (float)nx.height, 0.0f, 0.0f } };
+        sg_apply_pipeline(linear ? nx.ui_pipeline_lin : nx.ui_pipeline);
+        ui_params_t u = { .screen = { (float)nx.width, (float)nx.height, linear ? 1.0f : 0.0f, 0.0f } };
         sg_apply_uniforms(UB_ui_params, &SG_RANGE(u));
         bool clipped = false;
         for (int b = 0; b < f->batch_count; b++) {
@@ -892,6 +1037,18 @@ void nx_frame(const nx_frame_desc* f) {
     }
 
     sg_end_pass();
+    if (linear) {
+        /* the frame in linear light → the screen, encoded to sRGB */
+        sg_begin_pass(&(sg_pass){
+            .action = { .colors[0] = { .load_action = SG_LOADACTION_DONTCARE },
+                        .depth = { .load_action = SG_LOADACTION_DONTCARE } },
+            .swapchain = nx_swapchain(),
+        });
+        sg_apply_pipeline(nx.blit_pipeline);
+        sg_apply_bindings(&(sg_bindings){ .views[VIEW_src] = nx.lin_color_tex, .samplers[SMP_blit_smp] = nx.blit_sampler });
+        sg_draw(0, 3, 1);
+        sg_end_pass();
+    }
     sg_commit();
     if (nx.capture_wanted) {
         nx.capture_wanted = false;

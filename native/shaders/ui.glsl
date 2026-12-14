@@ -1,10 +1,11 @@
 // UI: one instanced quad per primitive. A quad is a rectangle in its own space placed on screen by a
 // 2D affine transform. Boxes are rounded rectangles (per-corner radii) with per-side borders, drawn as
 // signed distances; images are textures clipped to the same rounded shape; glyphs are multi-channel
-// signed distance fields with an optional outline. Output is premultiplied alpha.
+// signed distance fields with an optional outline. Output is premultiplied alpha; in the linear colour space the
+// colours are decoded to linear light here and the target blends in linear light.
 @vs ui_vs
 layout(binding=0) uniform ui_params {
-    vec4 screen;      // framebuffer size in pixels, unused
+    vec4 screen;      // framebuffer size in pixels (unused); z: 1 = linear colour space (colours decoded from sRGB)
 };
 
 in vec4 rect;     // x, y, w, h in the quad's own space
@@ -33,13 +34,24 @@ flat out vec4 v_misc;     // kind, aux, softness, one screen pixel in local unit
 flat out vec4 v_uvb;      // uv bounds (min xy, max xy)
 flat out vec2 v_range;
 
+// sRGB → linear light, for the linear colour space (texels are decoded by the sampler there)
+vec4 colour(vec4 c) {
+    if (screen.z < 0.5) return c;
+    vec3 lo = c.rgb / 12.92;
+    vec3 hi = pow((c.rgb + 0.055) / 1.055, vec3(2.4));
+    return vec4(mix(hi, lo, vec3(lessThanEqual(c.rgb, vec3(0.04045)))), c.a);
+}
+
 void main() {
     vec2 c = vec2(float(gl_VertexIndex & 1), float((gl_VertexIndex >> 1) & 1));
     float det = abs(xform.x * xform.w - xform.y * xform.z);
     float px = det > 1e-8 ? inversesqrt(det) : 1.0;
-    // boxes and images grow by one pixel so their anti-aliased edge is not cut off
+    // boxes and images grow by one pixel so their anti-aliased edge is not cut off; an image's hard edges (aux bits
+    // 1 left, 2 top, 4 right, 8 bottom: an edge shared with the next patch of a nine-slice) do not grow
     float grow = params.z > 0.5 && params.z < 1.5 ? 0.0 : px;
-    vec2 p = rect.xy - grow + c * (rect.zw + 2.0 * grow);
+    int hard = params.z > 1.5 ? int(params.w + 0.5) : 0;
+    vec4 g = vec4((hard & 1) != 0 ? 0.0 : grow, (hard & 2) != 0 ? 0.0 : grow, (hard & 4) != 0 ? 0.0 : grow, (hard & 8) != 0 ? 0.0 : grow);
+    vec2 p = rect.xy - g.xy + c * (rect.zw + g.xy + g.zw);
     vec2 s = vec2(xform.x * p.x + xform.y * p.y + params.x, xform.z * p.x + xform.w * p.y + params.y);
     gl_Position = vec4(s.x / screen.x * 2.0 - 1.0, 1.0 - s.y / screen.y * 2.0, 0.0, 1.0);
     vec2 half_size = rect.zw * 0.5;
@@ -48,11 +60,11 @@ void main() {
     tex = mix(uv.xy, uv.zw, t);
     v_radii = radii;
     v_borders = borders;
-    v_fill = fill;
-    v_l = col_l;
-    v_t = col_t;
-    v_r = col_r;
-    v_b = col_b;
+    v_fill = colour(fill);
+    v_l = colour(col_l);
+    v_t = colour(col_t);
+    v_r = colour(col_r);
+    v_b = colour(col_b);
     v_misc = vec4(params.z, params.w, extra.z, px);
     v_uvb = vec4(min(uv.xy, uv.zw), max(uv.xy, uv.zw));
     v_range = extra.xy;
@@ -118,8 +130,18 @@ void main() {
     float a_out = clamp(0.5 - sd_box(p, h, r) / px, 0.0, 1.0);
 
     if (kind > 1.5) {
-        // image: texels are premultiplied, fill is the tint
-        frag_color = s * vec4(v_fill.rgb, 1.0) * v_fill.a * a_out;
+        // image: texels are premultiplied, fill is the tint. A hard edge is not anti-aliased: the patches of a
+        // nine-slice meet there, and two half-covered edges would let the background through as a seam
+        int hard = int(v_misc.y + 0.5);
+        float a = a_out;
+        if (hard != 0) {
+            float cl = (hard & 1) != 0 ? 1.0 : clamp(0.5 + (p.x + h.x) / px, 0.0, 1.0);
+            float ct = (hard & 2) != 0 ? 1.0 : clamp(0.5 + (p.y + h.y) / px, 0.0, 1.0);
+            float cr = (hard & 4) != 0 ? 1.0 : clamp(0.5 + (h.x - p.x) / px, 0.0, 1.0);
+            float cb = (hard & 8) != 0 ? 1.0 : clamp(0.5 + (h.y - p.y) / px, 0.0, 1.0);
+            a = cl * ct * cr * cb;
+        }
+        frag_color = s * vec4(v_fill.rgb, 1.0) * v_fill.a * a;
         return;
     }
 

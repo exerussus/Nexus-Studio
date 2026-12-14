@@ -29,7 +29,7 @@ internal static unsafe class MyApp
 | Field | What |
 | --- | --- |
 | `Name`, `Title` | the app's name (logs, data folder) and the window title |
-| `Width`, `Height`, `Mode`, `Vsync` | the window and the frame policy (`OnDemand` by default; `NX_VSYNC=0` turns vsync off) |
+| `Width`, `Height`, `Mode`, `Vsync` | the window and the frame policy (`OnDemand` by default; `NX_VSYNC=0` turns vsync off; `NX_WINDOW=WxH` sets the window's size for a run, e.g. a portrait check on a desktop) |
 | `Dir` | the folder of the app's files; default the executable's |
 | `HotReloadDir` | the project folder to read the screens from and watch (with `HotReloadModule`) |
 | `ReferenceWidth`, `Theme`, `RootType`, `HostTypes`, `Registry` | override the `ui` section of `app.json` |
@@ -78,6 +78,13 @@ used.
 
 `AppScreenEvent` `Reboot` restarts the app; `Quit` quits. After a restart the runner compares the event readers,
 textures, surfaces and managed memory with the first run and logs what was left over.
+
+## Colour space
+
+The runner sets the colour space from `ui.colorSpace` of `app.json` ([app-views.md](app-views.md)) before any image is
+loaded: `Nx.SetColorSpace(Nx.ColorSpaceLinear)` makes colour textures loaded from then on sRGB textures, decodes the
+colours of the UI to linear light and draws the frame into a target of its own, written to the screen encoded to sRGB.
+Font atlases are data and stay as they are.
 
 ## Data folder and window mode
 

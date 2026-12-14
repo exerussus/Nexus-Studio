@@ -8,6 +8,12 @@ public static class UiQuadKind
     public const float Box = 0;
     public const float Glyph = 1;
     public const float Image = 2;
+
+    /// <summary>
+    /// An image's <see cref="UiQuad.Aux"/>: the edges that are not anti-aliased (sums of these), the ones a nine-slice
+    /// patch shares with the next patch.
+    /// </summary>
+    public const float HardLeft = 1, HardTop = 2, HardRight = 4, HardBottom = 8;
 }
 
 /// <summary>

@@ -126,13 +126,16 @@ internal static unsafe class ViewsTests
                   "pages": [ "a" ],
                   "ui": { "theme": "Assets/App/Theme.tss", "referenceWidth": 600, "rootType": "UIDocumentRootElement",
                           "layers": [ "Other.FullLayer" ], "safeLayers": [ "Other.SafeLayer" ], "hostTypes": [ "Other.FragmentHost" ],
-                          "elements": [ "Other.Ring=ring" ], "colour": 1 }
+                          "elements": [ "Other.Ring=ring" ], "colorSpace": "linear", "colour": 1 }
                 }
                 """);
             Assert.True(m.Ui.Theme == "Assets/App/Theme.tss" && m.Ui.ReferenceWidth == 600 && m.Ui.RootType == "UIDocumentRootElement", "scalars");
             Assert.True(m.Ui.Layers.Count == 1 && m.Ui.SafeLayers[0] == "Other.SafeLayer" && m.Ui.HostTypes[0] == "Other.FragmentHost" && m.Ui.Elements.Count == 1, "lists");
             Assert.True(m.Problems.Count == 1 && m.Problems[0].Contains("\"colour\" in \"ui\""), "an unknown key in ui: " + string.Join("; ", m.Problems));
-            Assert.True(AppManifest.Parse(Manifest).Ui.Theme == null, "no ui: defaults");
+            Assert.True(m.Ui.Linear, "colorSpace linear");
+            Assert.True(AppManifest.Parse(Manifest).Ui.Theme == null && !AppManifest.Parse(Manifest).Ui.Linear, "no ui: defaults");
+            AppManifest bad = AppManifest.Parse("""{ "pages": [ "a" ], "ui": { "colorSpace": "hdr" } }""");
+            Assert.True(!bad.Ui.Linear && bad.Problems.Count == 1 && bad.Problems[0].Contains("\"colorSpace\""), "an unknown colour space is a problem");
         });
 
         Program.Add("views: slots, lookup, layers", () =>

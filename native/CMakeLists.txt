@@ -58,7 +58,7 @@ find_program(SOKOL_SHDC sokol-shdc REQUIRED)
 set(NX_SHADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${NX_SHADER_DIR}")
 set(NX_SHADER_HEADERS)
-foreach(shader ui mesh)
+foreach(shader ui mesh blit)
     set(src "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${shader}.glsl")
     set(out "${NX_SHADER_DIR}/${shader}.glsl.h")
     add_custom_command(

@@ -3,6 +3,16 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.23.0] — 2026-12-14
+
+### Added
+- Linear colour space: `"colorSpace": "linear"` in the `ui` section of `app.json` (`Nx.SetColorSpace`, `nx_set_color_space`). Colours are decoded to linear light, colour textures become sRGB textures premultiplied in linear light, the frame blends in linear light in a target of its own (sRGB, or float where sRGB targets do not blend) and is written to the screen encoded to sRGB — semi-transparent fills, dimmers and soft edges come out as in a Unity project in the Linear colour space. One more full-screen pass per drawn frame, only in this mode. Gamma stays the default.
+- `NX_WINDOW=WxH`: the window's size for a run (checks and screenshots at a given size or aspect).
+- Game bridge: `game.gc` — managed memory before and after a full compacting collection.
+
+### Fixed
+- Nine-slice images showed thin seams where their patches meet: each patch anti-aliased its own edges, so the background showed through at the joins. The edges a patch shares with the next one are now hard (`UiQuadKind.HardLeft`… in the image quad's `Aux`).
+
 ## [0.22.0] — 2026-12-14
 
 ### Added
