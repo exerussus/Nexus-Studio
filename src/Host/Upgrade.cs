@@ -39,9 +39,9 @@ internal static class Upgrade
     /// Before a start with no host running: copies the running exe into <c>.nexus/bin/</c> (when it is another file)
     /// and remembers it as the source. Returns the exe to start: the installed copy, or this one when copying failed.
     /// </summary>
-    public static string Install(Project p)
+    public static string Install(Project p, string? from = null)
     {
-        string self = Environment.ProcessPath ?? ExeName;
+        string self = from ?? Environment.ProcessPath ?? ExeName;
         string target = Installed(p);
         if (SamePath(self, target) || !SingleFile(self))
         {

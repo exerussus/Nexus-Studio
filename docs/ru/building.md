@@ -18,6 +18,7 @@
 | Мост игры | `src/AppCore.Bridge/` | .NET 11 |
 | Хост проекта `nexus` | `src/Host/` | .NET 11, NativeAOT |
 | Модуль звука | `src/AppCore.Audio/`, `native/src/nx_audio.c` | .NET 11; вариант ядра |
+| SDK проектов приложений | `sdk/` | props/targets MSBuild |
 
 SDL и sokol CMake скачивает в закреплённых версиях в `build/native/<пресет>/_deps`. Ядро собирает SDL только с видео и событиями. Модуль со своей нативной частью — это вариант ядра со своим пресетом: `win-x64-audio` и `android-arm64-audio` (`NX_AUDIO=ON`: звук SDL, `nx_audio.c`, stb_vorbis) собираются в `build/native/<rid>-audio`; приложение с `-p:NxAudio=true` линкует его (задачи `native.win.audio`, `native.android.audio`). Шейдеры из `native/shaders/*.glsl` компилирует sokol-shdc во время сборки. Сборка CMake пишет `build/native/<пресет>/nx_link.props` — из него сборка .NET узнаёт, что линковать.
 
@@ -72,6 +73,10 @@ dotnet publish samples/Prototype/Prototype.csproj -c Release -r linux-bionic-arm
 ## Хост
 
 `host.win` публикует `artifacts/host/nexus.exe`; `host.start` запускает его для проекта, `host.stop` останавливает. Что он отдаёт и как его звать: [host.md](host.md).
+
+## Свой проект
+
+Примеры — проекты приложений на `sdk/NexusStudio.props` и `sdk/NexusStudio.targets`; игра в своей папке подключает те же два файла, а `project.start` даёт ей хост с инструментами движка. Подробно: [sdk.md](sdk.md).
 
 ## Шрифты
 

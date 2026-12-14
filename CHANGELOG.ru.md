@@ -3,6 +3,16 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.21.0] — 2026-12-14
+
+### Добавлено
+- SDK для проектов приложений вне движка (`sdk/NexusStudio.props`, `sdk/NexusStudio.targets`): умолчания .NET 11 и NativeAOT, ссылки на движок и модули (`NxAudio`, `NxBridge`, `NxHotReload`), нативное ядро, код экранов, файлы приложения (`NxAppFile`, `NxAppExtra`), пакет UI и APK с манифестом из `sdk/android/AndroidManifest.xml` (`NxAndroidPackage`, `NxAndroidLabel`, `NxApkOut`, `NxInternet`); `NexusStudioMinVersion` останавливает сборку на старом движке. `NxConsole=true` делает консольную программу (тесты, прогоны без экрана, инструменты): без ссылок на движок и экранов, а на Android — исполняемый файл вместо `libmain.so`. Документация: [sdk.md](docs/ru/sdk.md).
+- Команда хоста `project.start <папка>`: запускает хост такого проекта (пишет его `.nexus/engine.json`); задачи проекта идут с инструментами движка и `NEXUS_STUDIO_ROOT`.
+- Команда хоста `device.run <exe> [аргументы…] [--with <пути>]`: запускает на устройстве через adb консольную программу, собранную для Android (push, запуск, вывод, код выхода).
+
+### Изменено
+- Демо приложения собирается на SDK (своего манифеста Android у него больше нет); exe для Windows и APK — как прежде.
+
 ## [0.20.0] — 2026-12-14
 
 ### Добавлено

@@ -8,6 +8,8 @@ namespace NexusStudio.Host;
 /// <summary>
 /// The project a host serves: its folder (where nexus.tasks.json is), the host's own folder <c>.nexus/</c> (instance
 /// file, efc channel, artifacts; git-ignored) and the toolchain the setup installed (<c>.nexus/toolchain.env.json</c>).
+/// A project outside the engine names the engine in <c>.nexus/engine.json</c> (<c>{"root": "…"}</c>, written by
+/// <c>project.start</c>): its toolchain is the engine's, and its tasks get NEXUS_STUDIO_ROOT.
 /// </summary>
 internal sealed class Project
 {
@@ -18,7 +20,41 @@ internal sealed class Project
         Root = Path.GetFullPath(root);
         Dir = Path.Combine(Root, ".nexus");
         Artifacts = Path.Combine(Dir, "artifacts");
+        EngineRoot = FindEngine();
         (Env, ToolPaths) = LoadToolchain();
+        if (EngineRoot != null)
+        {
+            Env["NEXUS_STUDIO_ROOT"] = EngineRoot + Path.DirectorySeparatorChar;
+        }
+    }
+
+    /// <summary>The engine's folder (where sdk/NexusStudio.props is): the project itself, or the one engine.json names.</summary>
+    public string? EngineRoot { get; }
+
+    public static bool IsEngine(string dir) => File.Exists(Path.Combine(dir, "sdk", "NexusStudio.props"));
+
+    private string? FindEngine()
+    {
+        if (IsEngine(Root))
+        {
+            return Root;
+        }
+
+        try
+        {
+            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir, "engine.json")));
+            if (doc.RootElement.TryGetProperty("root", out JsonElement r) && r.GetString() is { } root && IsEngine(root))
+            {
+                return Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            }
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+        }
+
+        return Environment.GetEnvironmentVariable("NEXUS_STUDIO_ROOT") is { Length: > 0 } envRoot && IsEngine(envRoot)
+            ? Path.GetFullPath(envRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            : null;
     }
 
     public string Root { get; }
@@ -57,6 +93,12 @@ internal sealed class Project
         var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var paths = new List<string>();
         string file = Path.Combine(Dir, "toolchain.env.json");
+        if (!File.Exists(file) && EngineRoot != null)
+        {
+            // a project outside the engine builds with the engine's toolchain
+            file = Path.Combine(EngineRoot, ".nexus", "toolchain.env.json");
+        }
+
         if (!File.Exists(file))
         {
             return (env, paths);

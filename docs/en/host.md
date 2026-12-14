@@ -94,9 +94,11 @@ the life of the host.
 | `ping`, `host.status`, `host.stop`, `host.upgrade` | the host itself |
 | `guard.install`, `guard.status`, `guard.uninstall` | the guard that starts the host on demand |
 | `task.list`, `task.run <name>` | tasks of `nexus.tasks.json` with the toolchain's environment |
+| `project.start <folder>` | starts a host for a project outside the engine (a game on its SDK): it gets the engine's toolchain and `NEXUS_STUDIO_ROOT`, see [sdk.md](sdk.md) |
 | `device.list`, `device.use <id>` | Android devices; the device the commands use without `--device` (kept in `.nexus/device.txt`) |
 | `device.wake` | turns the screen on and takes away a lock screen without a PIN; fails when a person has to unlock it (an app behind a dark screen is paused). Some firmware (MIUI) does not let adb press keys: then it only checks |
 | `apk.install <apk>`, `app.start <package> [--cold]`, `app.stop`, `app.meminfo`, `app.cpu <package> [--seconds]`, `logcat [--pkg] [--last]`, `device.screen` | the device (adb from the toolchain); `app.cpu` gives the % of a core an app used |
+| `device.run <exe> [args…] [--with <paths>]` | pushes a console program built for Android (and the `--with` files or folders) to `/data/local/tmp/nexus/<name>`, runs it, returns its output and exit code |
 | `game.list`, `game.launch <exe> [--env K=V] [--wait s]`, `game.attach [pid] [--android <package>] [--wait s]`, `game.detach [id] [--all]` | games with a bridge |
 | `trash.clean` | empties the efc channel's trash |
 

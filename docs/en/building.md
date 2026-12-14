@@ -18,6 +18,7 @@ Run [setup](setup.md) first: it installs everything below into your user folder.
 | Game bridge | `src/AppCore.Bridge/` | .NET 11 |
 | Project host `nexus` | `src/Host/` | .NET 11, NativeAOT |
 | Audio module | `src/AppCore.Audio/`, `native/src/nx_audio.c` | .NET 11; a variant of the core |
+| SDK for app projects | `sdk/` | MSBuild props/targets |
 
 SDL and sokol are fetched by CMake at pinned versions into `build/native/<preset>/_deps`. The core builds SDL with video and events only. A module with a native part of its own is a variant of the core, with a preset of its own: `win-x64-audio` and `android-arm64-audio` (`NX_AUDIO=ON`: SDL's audio, `nx_audio.c`, stb_vorbis) build into `build/native/<rid>-audio`; an app built with `-p:NxAudio=true` links that one (tasks `native.win.audio`, `native.android.audio`). Shaders in `native/shaders/*.glsl` are compiled by sokol-shdc during the build. The CMake build writes `build/native/<preset>/nx_link.props`, which tells the .NET build what to link.
 
@@ -72,6 +73,10 @@ Hot reload: `appdemo.win.dev` builds with `-p:NxHotReload=true`; started with `N
 ## Host
 
 `host.win` publishes `artifacts/host/nexus.exe`; `host.start` starts it for the project, `host.stop` stops it. What it serves and how to call it: [host.md](host.md).
+
+## Your own project
+
+The samples are app projects on `sdk/NexusStudio.props` and `sdk/NexusStudio.targets`; a game in a folder of its own uses the same two files, and `project.start` gives it a host with the engine's toolchain. See [sdk.md](sdk.md).
 
 ## Fonts
 

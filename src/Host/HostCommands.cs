@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -32,6 +33,13 @@ internal static class HostCommands
             Handler = c => TaskRun(c, h.Project),
         });
 
+        r.Add(new CommandSpec
+        {
+            Name = "project.start",
+            Summary = "Start a host for another project folder (a game on the engine): it gets the engine's toolchain and SDK",
+            Args = new[] { CommandArg.Pos("folder", "the project's folder (with nexus.tasks.json)") },
+            Handler = c => ProjectStart(c, h),
+        });
         r.Add(new CommandSpec
         {
             Name = "device.use",
@@ -86,6 +94,21 @@ internal static class HostCommands
             Args = new[] { CommandArg.Opt("--pkg", "package name"), CommandArg.Opt("--last", "lines (300)", ArgKind.Int), CommandArg.Opt("--device", "device id") },
             Flags = CommandFlags.ReadOnly,
             Handler = c => Logcat(c, h.Project),
+        });
+        r.Add(new CommandSpec
+        {
+            Name = "device.run",
+            Summary = "Run a program built for Android (linux-bionic, a console NativeAOT exe) on the device through adb: push, run, output, exit code",
+            Args = new[]
+            {
+                CommandArg.Pos("exe", "the program (a project path)"),
+                new CommandArg { Name = "args", Help = "its arguments", Rest = true },
+                CommandArg.Opt("--with", "files or folders to push next to it, comma-separated (project paths)"),
+                CommandArg.Opt("--timeout", "seconds (120)", ArgKind.Number),
+                CommandArg.Opt("--device", "device id"),
+            },
+            Flags = CommandFlags.Long,
+            Handler = c => DeviceRun(c, h.Project),
         });
         r.Add(new CommandSpec
         {
@@ -344,6 +367,115 @@ internal static class HostCommands
 
         return r;
     }
+
+    private static void ProjectStart(CommandCall c, HostState h)
+    {
+        string dir = Path.GetFullPath(c.Text("folder"));
+        if (!Directory.Exists(dir))
+        {
+            c.Fail(Exit.BadArgs, "no folder " + dir, Reasons.NotFound);
+            return;
+        }
+
+        if (h.Project.EngineRoot is not { } engine)
+        {
+            c.Fail(Exit.Failed, "this host does not know the engine (sdk/NexusStudio.props)", "no-engine");
+            return;
+        }
+
+        var other = new Project(dir);
+        Directory.CreateDirectory(other.Dir);
+        if (!Project.IsEngine(dir))
+        {
+            Json.WriteAtomic(Path.Combine(other.Dir, "engine.json"), Json.Write(w =>
+            {
+                w.WriteStartObject();
+                w.WriteString("root", engine);
+                w.WriteEndObject();
+            }));
+        }
+
+        if (Instance.Read(other) is { } running && Instance.Alive(running))
+        {
+            c.Data["pid"] = running.Pid;
+            c.Out.Append("a host already serves ").Append(dir).Append(" (pid ").Append(running.Pid).Append(")\n");
+            return;
+        }
+
+        // the other project's host runs from its own copy (.nexus/bin), installed from this host's build
+        string exe = Upgrade.Source(h.Project) is { } src && File.Exists(src) ? src : Environment.ProcessPath ?? Upgrade.ExeName;
+        if (Client.StartHost(other, null, exe, out string? why) is not { } started)
+        {
+            c.Fail(Exit.Failed, why ?? "the host did not start", "not-started");
+            return;
+        }
+
+        c.Data["pid"] = started.Pid;
+        c.Data["port"] = started.Port;
+        c.Data["efc"] = Path.Combine(other.Dir, "efc");
+        c.Out.Append("host started for ").Append(dir).Append(" (pid ").Append(started.Pid).Append("), efc channel ").Append(Path.Combine(other.Dir, "efc")).Append('\n');
+    }
+
+    private static void DeviceRun(CommandCall c, Project p)
+    {
+        string? device = c.Get("--device") ?? DefaultDevice;
+        string exe = Path.IsPathRooted(c.Text("exe")) ? c.Text("exe") : Path.Combine(p.Root, c.Text("exe"));
+        if (!File.Exists(exe))
+        {
+            c.Fail(Exit.BadArgs, "no " + exe, Reasons.NotFound);
+            return;
+        }
+
+        string name = Path.GetFileName(exe);
+        string dir = "/data/local/tmp/nexus/" + Path.GetFileNameWithoutExtension(exe);
+        c.Phase("pushing");
+        if (Adb(c, p, device, 30, "shell", "rm -rf " + Sh(dir) + " && mkdir -p " + Sh(dir)) == null
+            || Adb(c, p, device, 300, "push", exe, dir + "/" + name) == null)
+        {
+            return;
+        }
+
+        foreach (string with in (c.Get("--with") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string local = Path.IsPathRooted(with) ? with : Path.Combine(p.Root, with);
+            if (!File.Exists(local) && !Directory.Exists(local))
+            {
+                c.Fail(Exit.BadArgs, "no " + local, Reasons.NotFound);
+                return;
+            }
+
+            if (Adb(c, p, device, 600, "push", local, dir + "/") == null)
+            {
+                return;
+            }
+        }
+
+        c.Out.Clear();
+        var line = new StringBuilder("cd " + Sh(dir) + " && chmod 755 " + Sh(name) + " && ./" + Sh(name));
+        foreach (string a in c.Rest)
+        {
+            line.Append(' ').Append(Sh(a));
+        }
+
+        c.Phase("running " + name);
+        var watch = Stopwatch.StartNew();
+        ProcessRunner.Result run = ProcessRunner.Run(p, p.Adb(), AdbBase(device).Concat(new[] { "shell", line.ToString() }), null, null,
+            c.Number("--timeout", 120), c.Cancel, onLine: l => c.Phase(l.Length > 120 ? l[..120] : l));
+        c.Out.Append(run.Output);
+        c.Data["exitCode"] = run.Code;
+        c.Data["seconds"] = Math.Round(watch.Elapsed.TotalSeconds, 2);
+        if (run.TimedOut)
+        {
+            c.Fail(Exit.Timeout, name + " did not finish in time", Reasons.Timeout);
+        }
+        else if (run.Code != 0)
+        {
+            c.Fail(Exit.Failed, name + " exited with " + run.Code, "exit-code");
+        }
+    }
+
+    /// <summary>A word for the device's shell, in single quotes.</summary>
+    private static string Sh(string s) => "'" + s.Replace("'", "'\\''") + "'";
 
     private static void Cpu(CommandCall c, Project p)
     {

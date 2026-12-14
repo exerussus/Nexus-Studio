@@ -1,0 +1,81 @@
+<Project>
+  <!--
+    Nexus Studio for an app project, in or outside the engine's repository. Import this file first and
+    NexusStudio.targets last; an app outside the engine does it from its Directory.Build.props/.targets:
+
+      <Import Project="$(NexusStudioRoot)sdk/NexusStudio.props" />     (props)
+      <Import Project="$(NexusStudioRoot)sdk/NexusStudio.targets" />   (targets)
+
+    where NexusStudioRoot comes from -p:NexusStudioRoot=, the NEXUS_STUDIO_ROOT environment variable or a
+    git-ignored engine.local.props of the app (see docs/en/sdk.md).
+
+    The app sets (all optional):
+      NxAppRoot          folder that holds Assets/App (app.json, layouts, sounds); default: the project folder
+      NxAudio, NxBridge, NxHotReload   modules (true/false)
+      NxAndroidPackage, NxAndroidLabel the APK's package name and label; NxApkOut where the APK goes
+      NexusStudioMinVersion            the engine version the app needs at least
+      NxConsole          true: a console program (tests, smoke runs, tools) — no engine references, no screens, no APK;
+                         on Android an executable to run through adb (device.run); read by the targets, so it is
+                         set in the project file itself
+  -->
+  <PropertyGroup>
+    <NexusStudioRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../'))</NexusStudioRoot>
+    <NexusStudioVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(NexusStudioRoot)Directory.Build.props')), '&lt;Version&gt;([^&lt;]+)&lt;/Version&gt;').Groups[1].Value)</NexusStudioVersion>
+    <NxSdkDir>$(MSBuildThisFileDirectory)</NxSdkDir>
+
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <!-- an app is an executable (the SDK's default is Library); on Android a library, below -->
+    <OutputType Condition="'$(RuntimeIdentifier)' != 'linux-bionic-arm64'">Exe</OutputType>
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Speed</OptimizationPreference>
+    <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">true</UseSystemResourceKeys>
+    <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+
+    <!-- the native core: build/native/<rid><variant>, a variant per set of modules with a native part -->
+    <NxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android-arm64</NxNativeRid>
+    <NxNativeRid Condition="'$(NxNativeRid)' == ''">$(RuntimeIdentifier)</NxNativeRid>
+    <NxNativeVariant Condition="'$(NxNativeVariant)' == '' And '$(NxAudio)' == 'true'">-audio</NxNativeVariant>
+    <NxNativeDir Condition="'$(NxNativeDir)' == ''">$(NexusStudioRoot)build/native/$(NxNativeRid)$(NxNativeVariant)/</NxNativeDir>
+
+    <NxAppRoot Condition="'$(NxAppRoot)' == ''">$(MSBuildProjectDirectory)/</NxAppRoot>
+    <NxAppRoot Condition="!HasTrailingSlash('$(NxAppRoot)')">$(NxAppRoot)/</NxAppRoot>
+    <NxAppProject Condition="'$(NxAppProject)' == ''">$(NxAppRoot.TrimEnd('/').TrimEnd('\'))</NxAppProject>
+    <NxPackFrom Condition="'$(NxPackFrom)' == ''">$(NxAppRoot)</NxPackFrom>
+    <!-- publishing ships the compiled UI (app.uipack) instead of .uxml/.uss/.tss; -p:NxAppPack=false ships the text -->
+    <NxAppPack Condition="'$(NxAppPack)' == ''">true</NxAppPack>
+
+    <DefineConstants Condition="'$(NxHotReload)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">$(DefineConstants);NX_HOTRELOAD</DefineConstants>
+    <DefineConstants Condition="'$(NxBridge)' == 'true'">$(DefineConstants);NX_BRIDGE</DefineConstants>
+    <DefineConstants Condition="'$(NxAudio)' == 'true'">$(DefineConstants);NX_AUDIO</DefineConstants>
+
+    <!-- the default font (until the app brings its own) -->
+    <NxFontJson Condition="'$(NxFontJson)' == ''">$(NexusStudioRoot)samples/Prototype/assets/font.json</NxFontJson>
+    <NxFontRgba Condition="'$(NxFontRgba)' == ''">$(NexusStudioRoot)samples/Prototype/assets/font.rgba</NxFontRgba>
+  </PropertyGroup>
+
+  <!-- Android SDK/NDK/JDK of the engine's setup -->
+  <Import Project="$(NexusStudioRoot).nexus/toolchain.props" Condition="Exists('$(NexusStudioRoot).nexus/toolchain.props')" />
+
+  <!--
+    Android: a shared library (libmain.so) that the engine's activity loads; SDL_main is its entry point.
+    NativeAOT normally refuses to compile for another OS from Windows because it has no linker and libraries for
+    it; the Android NDK provides both, so its clang and sysroot are used.
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <!-- an app: a library; a console program (NxConsole) becomes an executable in the targets, where NxConsole is known -->
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+    <NxNdkHost Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows-x86_64</NxNdkHost>
+    <NxNdkHost Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux-x86_64</NxNdkHost>
+    <NxNdkHost Condition="$([MSBuild]::IsOSPlatform('OSX'))">darwin-x86_64</NxNdkHost>
+    <NxExe Condition="$([MSBuild]::IsOSPlatform('Windows'))">.exe</NxExe>
+    <NxNdkBin>$(AndroidNdkDirectory)/toolchains/llvm/prebuilt/$(NxNdkHost)/bin/</NxNdkBin>
+    <!-- found through PATH: the NativeAOT targets probe the linker with `where`, which takes names only -->
+    <CppCompilerAndLinker>clang</CppCompilerAndLinker>
+    <ObjCopyName>llvm-objcopy</ObjCopyName>
+    <SysRoot>$(AndroidNdkDirectory)/toolchains/llvm/prebuilt/$(NxNdkHost)/sysroot</SysRoot>
+  </PropertyGroup>
+</Project>

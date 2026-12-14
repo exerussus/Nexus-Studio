@@ -3,6 +3,16 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.21.0] — 2026-12-14
+
+### Added
+- The SDK for app projects outside the engine (`sdk/NexusStudio.props`, `sdk/NexusStudio.targets`): .NET 11 and NativeAOT defaults, the engine's references and modules (`NxAudio`, `NxBridge`, `NxHotReload`), the native core, the screens' code, the app's files (`NxAppFile`, `NxAppExtra`), the UI pack and the APK with a manifest from `sdk/android/AndroidManifest.xml` (`NxAndroidPackage`, `NxAndroidLabel`, `NxApkOut`, `NxInternet`); `NexusStudioMinVersion` stops a build on an older engine. `NxConsole=true` makes a console program (tests, headless runs, tools): no engine references, no screens, and on Android an executable instead of `libmain.so`. Docs: [sdk.md](docs/en/sdk.md).
+- Host command `project.start <folder>`: starts a host for such a project (writes its `.nexus/engine.json`); the project's tasks run with the engine's toolchain and `NEXUS_STUDIO_ROOT`.
+- Host command `device.run <exe> [args…] [--with <paths>]`: runs a console program built for Android on the device through adb (push, run, output, exit code).
+
+### Changed
+- The app demo is built on the SDK (its own Android manifest is gone); the Windows exe and the APK are as before.
+
 ## [0.20.0] — 2026-12-14
 
 ### Added

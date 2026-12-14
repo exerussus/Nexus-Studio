@@ -94,9 +94,11 @@ nexus --version             версия этой сборки
 | `ping`, `host.status`, `host.stop`, `host.upgrade` | сам хост |
 | `guard.install`, `guard.status`, `guard.uninstall` | страж, поднимающий хост по запросу |
 | `task.list`, `task.run <имя>` | задачи `nexus.tasks.json` с окружением тулчейна |
+| `project.start <папка>` | запускает хост проекта вне движка (игры на его SDK): с инструментами движка и `NEXUS_STUDIO_ROOT`, см. [sdk.md](sdk.md) |
 | `device.list`, `device.use <id>` | Android-устройства; устройство для команд без `--device` (хранится в `.nexus/device.txt`) |
 | `device.wake` | включает экран и снимает блокировку без PIN; падает, если разблокировать должен человек (приложение за тёмным экраном стоит на паузе). Некоторые прошивки (MIUI) не дают adb нажимать кнопки — тогда только проверяет |
 | `apk.install <apk>`, `app.start <пакет> [--cold]`, `app.stop`, `app.meminfo`, `app.cpu <пакет> [--seconds]`, `logcat [--pkg] [--last]`, `device.screen` | устройство (adb из тулчейна); `app.cpu` — сколько % ядра потратило приложение |
+| `device.run <exe> [аргументы…] [--with <пути>]` | кладёт консольную программу, собранную для Android (и файлы или папки `--with`), в `/data/local/tmp/nexus/<имя>`, запускает и возвращает вывод и код выхода |
 | `game.list`, `game.launch <exe> [--env K=V] [--wait с]`, `game.attach [pid] [--android <пакет>] [--wait с]`, `game.detach [id] [--all]` | игры с мостом |
 | `trash.clean` | чистит корзину канала efc |
 

@@ -49,14 +49,17 @@ internal sealed class Client : IDisposable
     }
 
     /// <summary>Starts <c>nexus serve</c> for the project in the background and waits until it answers.</summary>
-    public static Instance.Info? StartHost(Project project, out string? why) => StartHost(project, null, out why);
+    public static Instance.Info? StartHost(Project project, out string? why) => StartHost(project, null, null, out why);
 
-    /// <param name="exe">The host to start; null: this program, installed into .nexus/bin first.</param>
-    public static Instance.Info? StartHost(Project project, string? exe, out string? why)
+    public static Instance.Info? StartHost(Project project, string? exe, out string? why) => StartHost(project, exe, null, out why);
+
+    /// <param name="exe">The host to start; null: a build installed into .nexus/bin first.</param>
+    /// <param name="installFrom">The build to install (default: this program).</param>
+    public static Instance.Info? StartHost(Project project, string? exe, string? installFrom, out string? why)
     {
         why = null;
         Directory.CreateDirectory(project.Dir);
-        exe ??= Upgrade.Install(project);
+        exe ??= Upgrade.Install(project, installFrom);
         string[] args = { "--project", project.Root, "--log", "serve" };
         if (Detach.Start(exe, args, project.Root) == 0 && StartAttached(exe, args, project.Root, out why) == null)
         {

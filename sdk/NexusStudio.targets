@@ -1,0 +1,123 @@
+<Project>
+  <!--
+    Nexus Studio for an app project: the engine's references and modules, the app's files, the native core, the
+    screens' code (AppViews.targets), the UI pack and the APK. Imported last (after the project's own items).
+    See NexusStudio.props for the properties an app sets; the files of the app:
+
+      NxAppFile     what ships with the app (Assets/... paths); default: the screens, themes, json and images under
+                    $(NxAppRoot)Assets, plus sounds with NxAudio. An app that lists its own replaces the default.
+      NxAppExtra    more files for the APK, Name = the path inside it (an app adds them in a target before NxApk)
+  -->
+
+  <!--
+    What depends on NxConsole is decided here, not in NexusStudio.props: a project sets NxConsole in its own body,
+    which comes after the props (imported from Directory.Build.props) and before these targets.
+  -->
+  <PropertyGroup Condition="'$(NxConsole)' == 'true'">
+    <NxNoEngineReferences Condition="'$(NxNoEngineReferences)' == ''">true</NxNoEngineReferences>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
+    <!-- the activity loads libmain.so -->
+    <NativeLib>Shared</NativeLib>
+    <AssemblyName>main</AssemblyName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' == 'true'">
+    <!-- an executable run through adb (device.run) -->
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <NxAndroidPackage Condition="'$(NxAndroidPackage)' == ''">nexusstudio.$([System.Text.RegularExpressions.Regex]::Replace($(MSBuildProjectName.ToLowerInvariant()), '[^a-z0-9_]', ''))</NxAndroidPackage>
+    <NxAndroidLabel Condition="'$(NxAndroidLabel)' == ''">$(MSBuildProjectName)</NxAndroidLabel>
+    <NxApkOut Condition="'$(NxApkOut)' == ''">$(MSBuildProjectDirectory)/bin/apk/$(NxAndroidPackage).apk</NxApkOut>
+    <!-- sockets need the INTERNET permission on Android: the bridge (loopback) or an app that talks to the network -->
+    <NxInternet Condition="'$(NxInternet)' == '' And '$(NxBridge)' == 'true'">true</NxInternet>
+    <NxAppIsProject Condition="'$([System.IO.Path]::GetFullPath($(NxAppRoot)).TrimEnd(`/`).TrimEnd(`\`))' == '$(MSBuildProjectDirectory.TrimEnd(`/`).TrimEnd(`\`))'">true</NxAppIsProject>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(NxNoEngineReferences)' != 'true'">
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Native/AppCore.Native.csproj" />
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Ui/AppCore.Ui.csproj" />
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore/AppCore.csproj" />
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Views/AppCore.Views.csproj" />
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Bridge/AppCore.Bridge.csproj" Condition="'$(NxBridge)' == 'true'" />
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Audio/AppCore.Audio.csproj" Condition="'$(NxAudio)' == 'true'" />
+  </ItemGroup>
+
+  <!-- the app's files: the default set when the app lists none -->
+  <ItemGroup Condition="'@(NxAppFile)' == '' And '$(NxConsole)' != 'true'">
+    <NxAppFile Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss" NxText="true" />
+    <NxAppFile Include="$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg"
+               Exclude="$(NxAppRoot)Assets/**/sounds.json" />
+    <NxAppFile Include="$(NxAppRoot)Assets/**/sounds.json;$(NxAppRoot)Assets/**/*.wav;$(NxAppRoot)Assets/**/*.ogg" Condition="'$(NxAudio)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NxConsole)' != 'true'">
+    <None Include="$(NxFontJson);$(NxFontRgba)" Link="assets/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- desktop: the app's files next to the exe, under their project paths -->
+    <None Remove="@(NxAppFile)" Condition="'$(NxAppIsProject)' == 'true'" />
+    <None Include="@(NxAppFile)" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="NxCheckVersion" BeforeTargets="Build" Condition="'$(NexusStudioMinVersion)' != ''">
+    <Error Condition="$([System.Version]::Parse('$(NexusStudioVersion)').CompareTo($([System.Version]::Parse('$(NexusStudioMinVersion)')))) &lt; 0"
+           Text="The app needs Nexus Studio $(NexusStudioMinVersion) or newer; $(NexusStudioRoot) is $(NexusStudioVersion)." />
+  </Target>
+
+  <!-- puts the NDK's clang in front of PATH for this build only (child processes inherit it) -->
+  <UsingTask TaskName="NxPrependPath" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Dir ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var path = System.Environment.GetEnvironmentVariable("PATH") ?? "";
+        if (!path.StartsWith(Dir)) System.Environment.SetEnvironmentVariable("PATH", Dir + System.IO.Path.PathSeparator + path);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="NxNdkOnPath" BeforeTargets="SetupOSSpecificProps" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">
+    <Error Condition="!Exists('$(NxNdkBin)clang$(NxExe)')" Text="Android NDK not found ($(NxNdkBin)). Run the engine's setup with the Android platform." />
+    <NxPrependPath Dir="$([System.IO.Path]::GetFullPath('$(NxNdkBin)'))" />
+  </Target>
+
+  <!-- Android: after publishing libmain.so, pack the APK (tools/ApkBuild, no Gradle) -->
+  <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
+    <ItemGroup>
+      <NxApkAsset Include="@(NxAppFile)" Condition="'%(NxAppFile.NxText)' != 'true' Or '$(NxAppPack)' != 'true'" />
+      <NxAppExtra Include="$(NxAppPackFile)" Condition="'$(NxAppPack)' == 'true'" Name="app.uipack" />
+    </ItemGroup>
+    <PropertyGroup>
+      <NxSdlJava>$(NxNativeDir)_deps/sdl3-src/android-project/app/src/main/java</NxSdlJava>
+      <NxEngineJava>$(NexusStudioRoot)native/android/java</NxEngineJava>
+      <NxApkTool>$(NexusStudioRoot)tools/ApkBuild/ApkBuild.csproj</NxApkTool>
+      <NxManifest>$(IntermediateOutputPath)AndroidManifest.xml</NxManifest>
+      <NxPermissions Condition="'$(NxInternet)' == 'true'">    &lt;uses-permission android:name="android.permission.INTERNET" /&gt;</NxPermissions>
+      <NxManifestText>$([System.IO.File]::ReadAllText('$(NxSdkDir)android/AndroidManifest.xml').Replace('$package$', '$(NxAndroidPackage)').Replace('$label$', '$(NxAndroidLabel)').Replace('$permissions$', '$(NxPermissions)'))</NxManifestText>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(NxManifest)" Lines="$(NxManifestText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(NxManifest)&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(NxFontJson)=assets/font.json&quot; --asset &quot;$(NxFontRgba)=assets/font.rgba&quot; @(NxApkAsset->'--asset &quot;%(FullPath)=Assets/%(RecursiveDir)%(Filename)%(Extension)&quot;', ' ') @(NxAppExtra->'--asset &quot;%(FullPath)=%(Name)&quot;', ' ') --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
+  </Target>
+
+  <Import Project="$(NexusStudioRoot)src/AppCore.Views/build/AppViews.targets" Condition="'$(NxConsole)' != 'true'" />
+
+  <Target Name="NxPackAppUiIfOn" Condition="'$(NxAppPack)' == 'true'" DependsOnTargets="NxPackAppUi" />
+
+  <!-- desktop: the published folder gets app.uipack in place of the screens' text -->
+  <Target Name="NxPublishUiPack" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn" Condition="'$(NxAppPack)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
+    <Copy SourceFiles="$(NxAppPackFile)" DestinationFiles="$(PublishDir)app.uipack" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <NxPublishedText Include="$(PublishDir)Assets/**/*.uxml;$(PublishDir)Assets/**/*.uss;$(PublishDir)Assets/**/*.tss" />
+    </ItemGroup>
+    <Delete Files="@(NxPublishedText)" />
+  </Target>
+
+  <Import Project="$(NxNativeDir)nx_link.props" Condition="'$(NxNativeRid)' != '' And '$(NxConsole)' != 'true' And Exists('$(NxNativeDir)nx_link.props')" />
+
+  <Target Name="NxCheckNative" BeforeTargets="Build" Condition="'$(PublishAot)' == 'true' And '$(NxNativeRid)' != '' And '$(NxConsole)' != 'true'">
+    <Error Condition="!Exists('$(NxNativeDir)nx_link.props')"
+           Text="The native core for $(NxNativeRid)$(NxNativeVariant) is not built. Run in $(NexusStudioRoot)native: cmake --workflow --preset $(NxNativeRid)$(NxNativeVariant)" />
+  </Target>
+</Project>
