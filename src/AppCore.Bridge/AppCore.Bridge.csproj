@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../AppCore.Commands/AppCore.Commands.csproj" />
     <ProjectReference Include="../AppCore/AppCore.csproj" />
+    <ProjectReference Include="../AppCore.App/AppCore.App.csproj" />
     <ProjectReference Include="../AppCore.Views/AppCore.Views.csproj" />
   </ItemGroup>
 </Project>

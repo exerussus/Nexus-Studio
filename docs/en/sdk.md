@@ -35,10 +35,12 @@ message on an older engine.
 
 ## What the SDK gives a project
 
-- .NET 11, NativeAOT (`PublishAot`), `OptimizationPreference=Speed`, invariant globalization, system resource keys.
+- .NET 11, NativeAOT (`PublishAot`), `OptimizationPreference=Speed`, invariant globalization, system resource keys,
+  unsafe code allowed (the screens' code and the app runner's hooks use function pointers).
 - An app (the default): an executable on desktop; on Android `libmain.so` that the engine's activity loads, packed
   into an APK after `publish -r linux-bionic-arm64` (no Gradle). It references the engine's projects (`AppCore.Native`,
-  `AppCore.Ui`, `AppCore`, `AppCore.Views`, and `AppCore.Bridge`/`AppCore.Audio` with `NxBridge`/`NxAudio`), links the
+  `AppCore.Ui`, `AppCore`, `AppCore.Views`, `AppCore.App` ([app-runner.md](app-runner.md)), and
+  `AppCore.Bridge`/`AppCore.Audio` with `NxBridge`/`NxAudio`), links the
   native core from `build/native/<rid>[-audio]`, generates the screens' code from `Assets/App/app.json`
   ([app-views.md](app-views.md)) and ships the app's files.
 - A console program (`NxConsole=true`): tests, headless runs, tools. No engine references, no screens, no APK; on
@@ -54,12 +56,31 @@ Properties a project sets (all optional):
 | `NxAndroidPackage`, `NxAndroidLabel` | the APK's package (default `nexusstudio.<project>`) and label |
 | `NxApkOut` | where the APK goes; default `bin/apk/<package>.apk` |
 | `NxInternet` | the INTERNET permission; on by default with the bridge |
+| `NxAppFiles` | `referenced` (the default) or `all`: which files ship (below) |
+| `NxFontCharset` | the characters of the font atlases; default `sdk/fonts/charset.txt` |
 | `NexusStudioMinVersion` | the engine version the project needs at least |
 
-The app's files are the `NxAppFile` items: by default the layouts, styles, themes, JSON and images under
-`$(NxAppRoot)Assets` (and the sounds with `NxAudio`). A project that lists its own replaces the default; `NxAppExtra`
-items (with `Name` = the path inside the APK) add files in a target that runs before `NxApk`. The APK's manifest comes
-from `sdk/android/AndroidManifest.xml`.
+## The app's files
+
+With `NxAppFiles=referenced` (the default) the app ships what it uses: `nexus-ui files <project> <list>` walks from
+`app.json` — the layouts of its views and screens, the styles and themes they reach (the `ui.theme` of `app.json`, or
+every `.tss`), the images their `url()` point to, `sounds.json` and its clips with `NxAudio` — and stops the build on a
+file that is missing. `NxAppFiles=all` ships every layout, style, theme, JSON and image under `$(NxAppRoot)Assets`
+instead (and the sounds with `NxAudio`).
+
+`NxAppFile` items add files the code loads itself (any path under `$(NxAppRoot)`; with `all` a project that lists its
+own replaces the default set). `NxAppExtra` items (with `Name` = the path inside the APK) add files in a target that runs
+before `NxApk`. Everything shipped keeps its path under `$(NxAppRoot)`: next to the executable on a desktop, an asset
+in the APK on Android. The APK's manifest comes from `sdk/android/AndroidManifest.xml`; the app's library is published
+as `lib<assembly>.so` and goes into the APK as `libmain.so`.
+
+## Fonts
+
+The fonts the styles point to (a `url()` of a `.ttf` or `.otf`) become MSDF atlases at build time:
+`nexus-ui fonts <project> <list> <out>` makes an MTSDF PNG and the metrics with kerning per font (msdf-atlas-gen from
+the engine's toolchain) for the characters of `NxFontCharset` (ranges like `[0x20, 0x7E], 0x2116`), and `fonts.json`
+listing them; the default font is the first one the theme names. The app runner loads them at start
+([app-runner.md](app-runner.md#fonts)); an app without fonts gets the built-in fallback font.
 
 `NxConsole` is read by the targets, so the project sets it in its own `.csproj`; everything that depends on it
 (engine references, Android executable or library) is decided there.

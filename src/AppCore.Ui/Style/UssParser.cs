@@ -960,8 +960,11 @@ public static class UssParser
                     }
 
                     t.Kind = name.SequenceEqual("url") ? UssTokenKind.Url : UssTokenKind.Resource;
-                    // a relative url() is relative to the sheet, as in UI Toolkit: stored as an absolute project path
-                    if (t.Kind == UssTokenKind.Url && sheet.Path.Length > 0 && v.Length > 0 && v[0] != '/' && !v.Contains("://".AsSpan(), StringComparison.Ordinal))
+                    // a relative url() is relative to the sheet, as in UI Toolkit: stored as an absolute project path;
+                    // project://database/Assets/... (what UI Builder writes) is one too, without its query and fragment
+                    bool projectUrl = v.StartsWith("project://database/".AsSpan(), StringComparison.Ordinal);
+                    if (t.Kind == UssTokenKind.Url && v.Length > 0 && (projectUrl
+                        || (sheet.Path.Length > 0 && v[0] != '/' && !v.Contains("://".AsSpan(), StringComparison.Ordinal))))
                     {
                         t.Name = UiNames.Intern("/" + UiPaths.Resolve(sheet.Path, v.ToString()));
                     }

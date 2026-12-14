@@ -20,6 +20,29 @@
 
 Id — латинские буквы, цифры, `_` и `-`, уникальны среди всех вью. `AppManifest.Parse` сообщает о проблемах с номерами строк (неизвестный ключ, занятый id, несуществующая цель «назад» или владелец) и не бросает исключений.
 
+Необязательный раздел `ui` говорит, как показывать вёрстку, чтобы экраны, написанные под UI Toolkit, выглядели как там:
+
+```json
+"ui": {
+  "theme": "Assets/App/UIToolkit/AppTheme.tss",
+  "referenceWidth": 1920,
+  "rootType": "UIDocumentRootElement",
+  "layers": [ "Game.Views.FullLayer" ], "safeLayers": [ "Game.Views.SafeLayer" ],
+  "hostTypes": [ "Game.Views.FragmentHost" ],
+  "elements": [ "Game.Ui.Icon=icon", "Game.Ui.Portrait=portrait/portrait__letter" ]
+}
+```
+
+- **theme** — путь темы (`.tss`) в проекте; без него — встроенная тема движка.
+- **referenceWidth** — сколько единиц вёрстки поперёк экрана («scale with screen size, match width» в UI Toolkit).
+- **rootType** — имя типа корневого элемента, для тем, которые его выбирают.
+- **layers**, **safeLayers** — типы элементов-слоёв на весь экран и внутри безопасной зоны.
+- **hostTypes** — типы хостов фрагментов другого рантайма (как `RegisterHostType`).
+- **elements** — заглушки своих элементов ([ui-uxml.md](ui-uxml.md#свои-элементы-проекта)).
+
+`UiSettings.MakeRegistry()` делает реестр элементов по ним; раннер приложения ([app-runner.md](app-runner.md))
+применяет весь раздел.
+
 Хост фрагмента в вёрстке:
 
 ```xml

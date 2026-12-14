@@ -16,7 +16,9 @@ namespace NexusStudio.AppCore.Views;
 ///   "fragments": [ { "id": "hud", "in": "page:world", "host": "hud-slot" } ]
 /// }
 /// </code>
-/// A fragment without "host" goes to the owner's only fragment host.
+/// A fragment without "host" goes to the owner's only fragment host. An optional "ui" object says how the layouts are
+/// shown (see <see cref="UiSettings"/>): the theme, the reference width, and the element types of another runtime the
+/// layouts use (layers, fragment hosts, stand-ins).
 /// </summary>
 public sealed class AppManifest
 {
@@ -39,6 +41,47 @@ public sealed class AppManifest
         public int Line;
     }
 
+    /// <summary>How the layouts are shown; every field is optional.</summary>
+    public sealed class UiSettings
+    {
+        /// <summary>Project path of the theme (.tss); null = the engine's built-in theme.</summary>
+        public string? Theme;
+        /// <summary>Layout units across the screen ("scale with screen size, match width"); 0 = the runner's default.</summary>
+        public float ReferenceWidth;
+        /// <summary>Type name of the root element, for themes that select it (UI Toolkit: UIDocumentRootElement).</summary>
+        public string? RootType;
+        /// <summary>Full type names of layer elements: full-screen ones and those inside the safe area.</summary>
+        public readonly List<string> Layers = new();
+        public readonly List<string> SafeLayers = new();
+        /// <summary>Full type names of fragment hosts of another runtime.</summary>
+        public readonly List<string> HostTypes = new();
+        /// <summary>Stand-ins for custom elements: "Full.Type.Name=class1,class2[/labelClass]".</summary>
+        public readonly List<string> Elements = new();
+
+        /// <summary>The element registry these settings ask for: the default one plus the layers and stand-ins.</summary>
+        public NexusStudio.AppCore.Ui.UiElementRegistry MakeRegistry()
+        {
+            var registry = NexusStudio.AppCore.Ui.UiElementRegistry.CreateDefault();
+            foreach (string type in Layers)
+            {
+                registry.Register(type, NexusStudio.AppCore.Ui.UiElementRegistry.Layer(false));
+            }
+
+            foreach (string type in SafeLayers)
+            {
+                registry.Register(type, NexusStudio.AppCore.Ui.UiElementRegistry.Layer(true));
+            }
+
+            foreach (string spec in Elements)
+            {
+                registry.RegisterStandIn(spec);
+            }
+
+            return registry;
+        }
+    }
+
+    public readonly UiSettings Ui = new();
     public readonly List<Entry> Pages = new();
     public readonly List<Entry> Popups = new();
     public readonly List<Entry> Fragments = new();
@@ -138,6 +181,9 @@ public sealed class AppManifest
                 case "fragments":
                     ReadList(ref r, bytes, ViewKind.Fragment, Fragments);
                     break;
+                case "ui":
+                    ReadUi(ref r, bytes);
+                    break;
                 default:
                     Problem(bytes, r.TokenStartIndex, "unknown key \"" + key + "\"");
                     r.Skip();
@@ -201,6 +247,58 @@ public sealed class AppManifest
             }
 
             list.Add(e);
+        }
+    }
+
+    private void ReadUi(ref Utf8JsonReader r, byte[] bytes)
+    {
+        Expect(ref r, JsonTokenType.StartObject, "\"ui\" is an object");
+        while (Next(ref r) == JsonTokenType.PropertyName)
+        {
+            string key = r.GetString()!;
+            long at = r.TokenStartIndex;
+            Next(ref r);
+            switch (key)
+            {
+                case "theme" when r.TokenType == JsonTokenType.String:
+                    Ui.Theme = r.GetString();
+                    break;
+                case "rootType" when r.TokenType == JsonTokenType.String:
+                    Ui.RootType = r.GetString();
+                    break;
+                case "referenceWidth" when r.TokenType == JsonTokenType.Number:
+                    Ui.ReferenceWidth = r.GetSingle();
+                    break;
+                case "layers" when r.TokenType == JsonTokenType.StartArray:
+                    ReadStrings(ref r, Ui.Layers);
+                    break;
+                case "safeLayers" when r.TokenType == JsonTokenType.StartArray:
+                    ReadStrings(ref r, Ui.SafeLayers);
+                    break;
+                case "hostTypes" when r.TokenType == JsonTokenType.StartArray:
+                    ReadStrings(ref r, Ui.HostTypes);
+                    break;
+                case "elements" when r.TokenType == JsonTokenType.StartArray:
+                    ReadStrings(ref r, Ui.Elements);
+                    break;
+                default:
+                    Problem(bytes, at, "unknown key or wrong value \"" + key + "\" in \"ui\"");
+                    r.Skip();
+                    break;
+            }
+        }
+    }
+
+    private static void ReadStrings(ref Utf8JsonReader r, List<string> into)
+    {
+        while (Next(ref r) != JsonTokenType.EndArray)
+        {
+            if (r.TokenType != JsonTokenType.String)
+            {
+                throw new JsonException("expected a list of strings");
+            }
+
+            into.Add(r.GetString()!);
         }
     }
 

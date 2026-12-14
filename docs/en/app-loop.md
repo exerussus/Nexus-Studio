@@ -2,6 +2,9 @@
 
 `NexusStudio.AppCore` (`src/AppCore`) runs the app: it sleeps until something happens, lets the app react, and draws a frame only when the frame policy says so. Every decision is visible in counters. Nothing in the loop allocates.
 
+An app with screens does not write the loop itself: the app runner ([app-runner.md](app-runner.md)) runs it with the
+views, fonts, boot and modules. This page is the layer under it.
+
 ## A minimal app
 
 ```csharp

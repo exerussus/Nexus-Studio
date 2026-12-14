@@ -189,6 +189,60 @@ public static partial class UiControls
         return root;
     }
 
+    /// <summary>
+    /// Sets the label of a field (toggle, slider, text field), as setting <c>label</c> in UI Toolkit: the label element is
+    /// made when the field had none (UXML without a label attribute), and null or "" takes it away.
+    /// </summary>
+    public static void SetFieldLabel(UiTree t, int root, string? text)
+    {
+        int labelClass = UiNames.Intern("unity-base-field__label");
+        int label = -1;
+        for (int c = t.FirstChild[root]; c >= 0; c = t.NextSibling[c])
+        {
+            if (t.HasClass(c, labelClass))
+            {
+                label = c;
+                break;
+            }
+        }
+
+        if (string.IsNullOrEmpty(text))
+        {
+            if (label >= 0)
+            {
+                t.Destroy(label);
+                t.AddClass(root, "unity-base-field--no-label");
+            }
+
+            return;
+        }
+
+        if (label < 0)
+        {
+            string own = t.Control[root] switch
+            {
+                UiControl.Toggle => "unity-toggle__label",
+                UiControl.Slider => t.HasClass(root, "unity-slider-int") ? "unity-slider-int__label" : "unity-slider__label",
+                _ => t.HasClass(root, "unity-integer-field") ? "unity-integer-field__label" : t.HasClass(root, "unity-float-field") ? "unity-float-field__label" : "unity-text-field__label",
+            };
+            label = TextPart(t, root, root, text, LabelType, "unity-text-element", "unity-label", "unity-base-field__label", own);
+            if (t.Control[root] == UiControl.TextField)
+            {
+                t.AddClass(label, "unity-base-text-field__label");
+            }
+            else if (t.Control[root] == UiControl.Slider)
+            {
+                t.AddClass(label, "unity-base-slider__label");
+            }
+
+            t.InsertBefore(root, label, t.FirstChild[root]);
+            t.RemoveClass(root, "unity-base-field--no-label");
+            return;
+        }
+
+        t.SetText(label, text);
+    }
+
     // ------------------------------------------------------------------ button
 
     /// <summary>A Button: a text element that is clickable.</summary>

@@ -60,9 +60,7 @@ public static class GameBridge
     /// Android: <see cref="OperatingSystem.IsAndroid"/> is false in a NativeAOT build for linux-bionic, so the runtime
     /// identifier the app was built for decides.
     /// </summary>
-    public static bool IsAndroid { get; } = OperatingSystem.IsAndroid()
-        || System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier.StartsWith("linux-bionic", StringComparison.Ordinal)
-        || System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier.StartsWith("android", StringComparison.Ordinal);
+    public static bool IsAndroid => NxUtil.IsAndroid;
 
     /// <summary>Updates done since start: a command waits for the next one to see the effect of what it did.</summary>
     public static long UpdateCount { get; private set; }

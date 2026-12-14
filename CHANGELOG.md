@@ -3,6 +3,28 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.22.0] — 2026-12-14
+
+### Added
+- The app runner (`src/AppCore.App`): `AppRunner.Run(AppSpec)` runs an app with screens from start to quit — the window and the loop, the fonts, the UI from `app.json`, the boot, restarts in the same process with a leak check, the system back key; the app's code is a set of static hooks (`AppHooks`: setup, teardown, restart, click, signal, value, update, late update, frame, back at start) and the modules are `AppModule`s around it (`HotReloadModule`, `AudioModule.Create()`, `BridgeModule.Create(name)`). Hot reload is a module, so an app without it does not carry the file watcher. Docs: [app-runner.md](docs/en/app-runner.md).
+- `app.json` section `ui`: the theme, the reference width, the root type, layer types, fragment host types and element stand-ins of screens written for UI Toolkit; `UiSettings.MakeRegistry()`.
+- The app's files by reference (`NxAppFiles=referenced`, the default): `nexus-ui files` walks from `app.json` through the layouts, styles, themes, images and the sound catalog, and the build ships only those and stops on a missing one; `NxAppFiles=all` keeps the whole set.
+- Fonts from the styles: `nexus-ui fonts` makes an MTSDF atlas with kerning for each font a style points to and `fonts.json` (`NxFontCharset`, default `sdk/fonts/charset.txt`: Latin, Latin-1, Cyrillic, punctuation, arrows); the runner loads them (`AppFiles.LoadFonts`). Atlases are loaded without premultiplying (`Nx.TextureLoadEx`, `Nx.TextureStraight`).
+- UI from code: `UiBuild` (`Box`, `Label`, `Button`, `ScrollView`, `TextField`, `Toggle`, `Find`, `FindAll`, `FindType`, `Clear`, `Add`); the code style as UI Toolkit's `element.style` (`SetStyle`, `SetCodeStyle`, `CodeStyleOf`, applied after the inline style); `SetShown` as `style.display`; `UiControls.SetFieldLabel`.
+- `NxUtil.DataDir(org, app)` — a writable folder for the app's data; `Nx.SetWindowMode` — windowed, fullscreen or borderless; `NxUtil.IsAndroid`.
+- Game bridge: `ui.click`, `ui.text`, `ui.inspect`, `ui.set`, `ui.type` and `ui.tree --from` take an element's name, its type or classes (`.a.b`), with `:N` for the Nth match on screen, so elements made by code can be driven.
+- `UiStyleSheet.Urls()`, `UxmlAsset.InlineUrls()`: the files a sheet or a layout points to; `project://database/...` urls resolve to project paths.
+
+### Changed
+- SDK: the properties that depend on the project's own settings (`NxConsole`, `NxAppRoot`, …) are derived in the targets, after the project's body; unsafe code is allowed by default; apps reference `AppCore.App`.
+- Android: the app's library is published as `lib<assembly>.so` and packed into the APK as `libmain.so` (the assembly is no longer renamed to `main`); `ApkBuild` takes the assets as a list file (`--assets`) and a library under another name (`--lib FILE=NAME.so`).
+- The app demo runs on the app runner. Windows exe 3.40 MB, APK 1.91 MB.
+
+### Fixed
+- The APK of an app with many files was not built on Windows: the command line passed the assets one by one and went past the 8191 characters of cmd.exe.
+- `ui.click` and `ui.type` pressed the middle of an element's layout box, not of where it is drawn: under a scaled or moved ancestor they hit something else.
+- A `url()` with a scheme (`unity-theme://default`) was broken by path normalizing.
+
 ## [0.21.0] — 2026-12-14
 
 ### Added

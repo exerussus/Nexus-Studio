@@ -12,8 +12,8 @@ namespace NexusStudio.ApkBuild;
 /// Builds a signed APK from a manifest, Java sources, native libraries and assets with the
 /// Android SDK tools directly (javac, d8, aapt2, zipalign, apksigner) — no Gradle.
 ///
-/// nexus-apk --manifest AndroidManifest.xml --java DIR [--java DIR] --lib FILE [--lib FILE]
-///           [--asset FILE=PATH/IN/APK] --out app.apk [--min-sdk 24] [--target-sdk 36]
+/// nexus-apk --manifest AndroidManifest.xml --java DIR [--java DIR] --lib FILE[=NAME.so] [--lib ...]
+///           [--asset FILE=PATH/IN/APK] [--assets LIST.txt] --out app.apk [--min-sdk 24] [--target-sdk 36]
 ///           [--version-code 1] [--version-name 0.1] [--abi arm64-v8a]
 /// </summary>
 internal static class Program
@@ -29,6 +29,17 @@ internal static class Program
             Console.Error.WriteLine("nexus-apk: " + e.Message);
             return 1;
         }
+    }
+
+    private static void AddAsset(List<(string File, string Path)> assets, string a)
+    {
+        int eq = a.LastIndexOf('=');
+        if (eq <= 0)
+        {
+            throw new ApkException("--asset takes FILE=PATH/IN/APK");
+        }
+
+        assets.Add((a[..eq], a[(eq + 1)..].Replace('\\', '/')));
     }
 
     private static int Run(string[] args)
@@ -48,14 +59,19 @@ internal static class Program
                 case "--java": java.Add(Next()); break;
                 case "--lib": libs.Add(Next()); break;
                 case "--asset":
-                    string a = Next();
-                    int eq = a.LastIndexOf('=');
-                    if (eq <= 0)
+                    AddAsset(assets, Next());
+                    break;
+                case "--assets":
+                    // a list file, one FILE=PATH/IN/APK per line: an app with many files does not fit a command line
+                    // (cmd.exe stops at 8191 characters)
+                    foreach (string line in File.ReadAllLines(Next()))
                     {
-                        throw new ApkException("--asset takes FILE=PATH/IN/APK");
+                        if (line.Trim().Length > 0)
+                        {
+                            AddAsset(assets, line.Trim());
+                        }
                     }
 
-                    assets.Add((a[..eq], a[(eq + 1)..].Replace('\\', '/')));
                     break;
                 case "--out": output = Next(); break;
                 case "--min-sdk": minSdk = int.Parse(Next()); break;
@@ -126,7 +142,11 @@ internal static class Program
 
             foreach (string lib in libs)
             {
-                z.CreateEntryFromFile(lib, $"lib/{abi}/{Path.GetFileName(lib)}", CompressionLevel.SmallestSize);
+                // FILE or FILE=NAME.so: the app's library is published as lib<name>.so and goes in as libmain.so
+                int eq = lib.LastIndexOf('=');
+                bool renamed = eq > 0 && lib.EndsWith(".so", StringComparison.Ordinal) && lib.IndexOfAny(['/', '\\'], eq) < 0;
+                string file = renamed ? lib[..eq] : lib, name = renamed ? lib[(eq + 1)..] : Path.GetFileName(lib);
+                z.CreateEntryFromFile(file, $"lib/{abi}/{name}", CompressionLevel.SmallestSize);
             }
 
             foreach ((string file, string path) in assets)

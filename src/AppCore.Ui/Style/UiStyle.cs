@@ -147,9 +147,23 @@ public static class UiStyle
             }
         }
 
+        int code = t.CodeSheet[i];
+        if (code >= 0)
+        {
+            UiStyleSheet sheet = t.GetSheet(code);
+            for (int r = 0; r < sheet.RuleTotal; r++)
+            {
+                ApplyRule(t, s, ref cs, i, code, r, expanded);
+            }
+        }
+
         if (t.Collapsed[i])
         {
             cs.Display = Display.None;
+        }
+        else if (t.ForcedShown[i] && cs.Display == Display.None)
+        {
+            cs.Display = Display.Flex;
         }
 
         UiTransitions.Intercept(t, i, ref cs);
@@ -365,6 +379,16 @@ public static class UiStyle
             for (int r = 0; r < sheet.RuleTotal; r++)
             {
                 AddCustom(t, i, inline, r);
+            }
+        }
+
+        int code = t.CodeSheet[i];
+        if (code >= 0)
+        {
+            UiStyleSheet sheet = t.GetSheet(code);
+            for (int r = 0; r < sheet.RuleTotal; r++)
+            {
+                AddCustom(t, i, code, r);
             }
         }
 

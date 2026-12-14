@@ -4,9 +4,14 @@
     screens' code (AppViews.targets), the UI pack and the APK. Imported last (after the project's own items).
     See NexusStudio.props for the properties an app sets; the files of the app:
 
-      NxAppFile     what ships with the app (Assets/... paths); default: the screens, themes, json and images under
-                    $(NxAppRoot)Assets, plus sounds with NxAudio. An app that lists its own replaces the default.
+      NxAppFiles    referenced (the default): what the app uses — app.json, the layouts of its views and screens, the
+                    styles and themes they reach, the images they point to, the sound catalog and its clips (nexus-ui
+                    files); the fonts the styles name become MSDF atlases (nexus-ui fonts, charset NxFontCharset)
+                    with fonts.json. all: every layout, style, theme, json and image under $(NxAppRoot)Assets.
+      NxAppFile     more files to ship (any path under $(NxAppRoot): content the code loads); with NxAppFiles=all an
+                    app that lists its own replaces the default set.
       NxAppExtra    more files for the APK, Name = the path inside it (an app adds them in a target before NxApk)
+    Everything shipped keeps its path under $(NxAppRoot): next to the exe on a desktop, an APK asset on Android.
   -->
 
   <!--
@@ -16,10 +21,27 @@
   <PropertyGroup Condition="'$(NxConsole)' == 'true'">
     <NxNoEngineReferences Condition="'$(NxNoEngineReferences)' == ''">true</NxNoEngineReferences>
   </PropertyGroup>
+
+  <!-- the same for everything that follows from the app's settings (NxAppRoot, the modules) -->
+  <PropertyGroup>
+    <NxAppRoot Condition="'$(NxAppRoot)' == ''">$(MSBuildProjectDirectory)/</NxAppRoot>
+    <NxAppRoot Condition="!HasTrailingSlash('$(NxAppRoot)')">$(NxAppRoot)/</NxAppRoot>
+    <NxAppProject Condition="'$(NxAppProject)' == ''">$(NxAppRoot.TrimEnd('/').TrimEnd('\'))</NxAppProject>
+    <NxPackFrom Condition="'$(NxPackFrom)' == ''">$(NxAppRoot)</NxPackFrom>
+
+    <!-- the native core: build/native/<rid><variant>, a variant per set of modules with a native part -->
+    <NxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android-arm64</NxNativeRid>
+    <NxNativeRid Condition="'$(NxNativeRid)' == ''">$(RuntimeIdentifier)</NxNativeRid>
+    <NxNativeVariant Condition="'$(NxNativeVariant)' == '' And '$(NxAudio)' == 'true'">-audio</NxNativeVariant>
+    <NxNativeDir Condition="'$(NxNativeDir)' == ''">$(NexusStudioRoot)build/native/$(NxNativeRid)$(NxNativeVariant)/</NxNativeDir>
+
+    <DefineConstants Condition="'$(NxHotReload)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">$(DefineConstants);NX_HOTRELOAD</DefineConstants>
+    <DefineConstants Condition="'$(NxBridge)' == 'true'">$(DefineConstants);NX_BRIDGE</DefineConstants>
+    <DefineConstants Condition="'$(NxAudio)' == 'true'">$(DefineConstants);NX_AUDIO</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
-    <!-- the activity loads libmain.so -->
+    <!-- a shared library: published as lib<assembly>.so, packed into the APK as libmain.so (the activity loads it) -->
     <NativeLib>Shared</NativeLib>
-    <AssemblyName>main</AssemblyName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' == 'true'">
     <!-- an executable run through adb (device.run) -->
@@ -40,26 +62,77 @@
     <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Ui/AppCore.Ui.csproj" />
     <ProjectReference Include="$(NexusStudioRoot)src/AppCore/AppCore.csproj" />
     <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Views/AppCore.Views.csproj" />
+    <ProjectReference Include="$(NexusStudioRoot)src/AppCore.App/AppCore.App.csproj" />
     <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Bridge/AppCore.Bridge.csproj" Condition="'$(NxBridge)' == 'true'" />
     <ProjectReference Include="$(NexusStudioRoot)src/AppCore.Audio/AppCore.Audio.csproj" Condition="'$(NxAudio)' == 'true'" />
   </ItemGroup>
 
-  <!-- the app's files: the default set when the app lists none -->
-  <ItemGroup Condition="'@(NxAppFile)' == '' And '$(NxConsole)' != 'true'">
+  <PropertyGroup>
+    <NxAppFiles Condition="'$(NxAppFiles)' == ''">referenced</NxAppFiles>
+    <NxFontCharset Condition="'$(NxFontCharset)' == ''">$(NxSdkDir)fonts/charset.txt</NxFontCharset>
+    <NxAppRootFull>$([System.IO.Path]::GetFullPath('$(NxAppRoot)'))</NxAppRootFull>
+  </PropertyGroup>
+
+  <!-- NxAppFiles=all: the whole set under Assets, unless the app lists its own -->
+  <ItemGroup Condition="'$(NxAppFiles)' == 'all' And '@(NxAppFile)' == '' And '$(NxConsole)' != 'true'">
     <NxAppFile Include="$(NxAppRoot)Assets/**/*.uxml;$(NxAppRoot)Assets/**/*.uss;$(NxAppRoot)Assets/**/*.tss" NxText="true" />
     <NxAppFile Include="$(NxAppRoot)Assets/**/*.json;$(NxAppRoot)Assets/**/*.png;$(NxAppRoot)Assets/**/*.jpg"
                Exclude="$(NxAppRoot)Assets/**/sounds.json" />
     <NxAppFile Include="$(NxAppRoot)Assets/**/sounds.json;$(NxAppRoot)Assets/**/*.wav;$(NxAppRoot)Assets/**/*.ogg" Condition="'$(NxAudio)' == 'true'" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(NxConsole)' != 'true'">
-    <None Include="$(NxFontJson);$(NxFontRgba)" Link="assets/%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <!-- desktop: the app's files next to the exe, under their project paths -->
-    <None Remove="@(NxAppFile)" Condition="'$(NxAppIsProject)' == 'true'" />
-    <None Include="@(NxAppFile)" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-  </ItemGroup>
+  <!--
+    NxShip: everything the app ships, Rel = its path inside the app (forward slashes), Text = a layout/style/theme
+    (left out when the compiled UI pack ships instead). Made before the output is copied and before the APK.
+  -->
+  <Target Name="NxCollectAppFiles" DependsOnTargets="NxBuildAppGenerator" Condition="'$(NxConsole)' != 'true' And '$(NxAppFiles)' != 'all'">
+    <PropertyGroup>
+      <NxFilesList>$(IntermediateOutputPath)nx-app-files.txt</NxFilesList>
+      <NxAppDir>$(NxAppRootFull.TrimEnd('/').TrimEnd('\'))</NxAppDir>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(NxUiToolDll)&quot; files &quot;$(NxAppDir)&quot; &quot;$(NxFilesList)&quot;" />
+    <ReadLinesFromFile File="$(NxFilesList)">
+      <Output TaskParameter="Lines" ItemName="_NxLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_NxRef Include="@(_NxLine)" Kind="$([System.String]::Copy('%(Identity)').Substring(0, $([System.String]::Copy('%(Identity)').IndexOf(' '))))"
+              Rel="$([System.String]::Copy('%(Identity)').Substring($([MSBuild]::Add($([System.String]::Copy('%(Identity)').IndexOf(' ')), 1))))" />
+      <_NxRefFont Include="@(_NxRef)" Condition="'%(Kind)' == 'font'" />
+      <NxShip Include="@(_NxRef->'$(NxAppRootFull)%(Rel)')" Condition="'%(Kind)' != 'font' And ('%(Kind)' != 'sound' Or '$(NxAudio)' == 'true')" Text="$([System.String]::Copy('%(Kind)').Equals('text'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- the fonts the styles name: an MSDF atlas each (made again only when a font or the charset changes) and fonts.json -->
+  <Target Name="NxMakeFonts" DependsOnTargets="NxCollectAppFiles" Condition="'$(NxConsole)' != 'true' And '$(NxAppFiles)' != 'all' And '@(_NxRefFont)' != ''">
+    <PropertyGroup>
+      <NxFontsDir>$(IntermediateOutputPath)nx-fonts</NxFontsDir>
+    </PropertyGroup>
+    <Exec Command="dotnet &quot;$(NxUiToolDll)&quot; fonts &quot;$(NxAppDir)&quot; &quot;$(NxFilesList)&quot; &quot;$(NxFontsDir)&quot; --charset &quot;$(NxFontCharset)&quot;" />
+    <ItemGroup>
+      <NxShip Include="$(NxFontsDir)/fonts.json" Rel="fonts.json" Text="false" />
+      <_NxAtlas Include="$(NxFontsDir)/fonts/*.png;$(NxFontsDir)/fonts/*.json" />
+      <NxShip Include="@(_NxAtlas)" Rel="fonts/%(Filename)%(Extension)" Text="false" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="NxAppItems" DependsOnTargets="NxCollectAppFiles;NxMakeFonts" Condition="'$(NxConsole)' != 'true'">
+    <ItemGroup>
+      <!-- the files the app lists (any path under NxAppRoot) and, with NxAppFiles=all, the whole set -->
+      <_NxListed Include="@(NxAppFile->'%(FullPath)')" />
+      <NxShip Include="@(_NxListed)" Rel="$([MSBuild]::MakeRelative('$(NxAppRootFull)', '%(FullPath)').Replace('\', '/'))" Text="$([System.String]::Copy('%(_NxListed.NxText)').Equals('true'))" />
+      <!-- the engine's default font, when the app has no fonts of its own -->
+      <NxShip Include="$(NxFontJson)" Condition="'@(_NxRefFont)' == ''" Rel="assets/font.json" Text="false" />
+      <NxShip Include="$(NxFontRgba)" Condition="'@(_NxRefFont)' == ''" Rel="assets/font.rgba" Text="false" />
+    </ItemGroup>
+  </Target>
+
+  <!-- desktop: the app's files next to the exe, under their paths in the app -->
+  <Target Name="NxCopyAppFiles" BeforeTargets="AssignTargetPaths" DependsOnTargets="NxAppItems" Condition="'$(NxConsole)' != 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">
+    <ItemGroup>
+      <None Remove="@(NxShip)" />
+      <None Include="@(NxShip)" Link="%(NxShip.Rel)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="NxCheckVersion" BeforeTargets="Build" Condition="'$(NexusStudioMinVersion)' != ''">
     <Error Condition="$([System.Version]::Parse('$(NexusStudioVersion)').CompareTo($([System.Version]::Parse('$(NexusStudioMinVersion)')))) &lt; 0"
@@ -84,9 +157,9 @@
   </Target>
 
   <!-- Android: after publishing libmain.so, pack the APK (tools/ApkBuild, no Gradle) -->
-  <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
+  <Target Name="NxApk" AfterTargets="Publish" DependsOnTargets="NxPackInputs;NxPackAppUiIfOn;NxAppItems" Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64' And '$(NxConsole)' != 'true'">
     <ItemGroup>
-      <NxApkAsset Include="@(NxAppFile)" Condition="'%(NxAppFile.NxText)' != 'true' Or '$(NxAppPack)' != 'true'" />
+      <NxApkAsset Include="@(NxShip)" Condition="'%(NxShip.Text)' != 'True' Or '$(NxAppPack)' != 'true'" />
       <NxAppExtra Include="$(NxAppPackFile)" Condition="'$(NxAppPack)' == 'true'" Name="app.uipack" />
     </ItemGroup>
     <PropertyGroup>
@@ -98,7 +171,13 @@
       <NxManifestText>$([System.IO.File]::ReadAllText('$(NxSdkDir)android/AndroidManifest.xml').Replace('$package$', '$(NxAndroidPackage)').Replace('$label$', '$(NxAndroidLabel)').Replace('$permissions$', '$(NxPermissions)'))</NxManifestText>
     </PropertyGroup>
     <WriteLinesToFile File="$(NxManifest)" Lines="$(NxManifestText)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(NxManifest)&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)libmain.so&quot; --asset &quot;$(NxFontJson)=assets/font.json&quot; --asset &quot;$(NxFontRgba)=assets/font.rgba&quot; @(NxApkAsset->'--asset &quot;%(FullPath)=Assets/%(RecursiveDir)%(Filename)%(Extension)&quot;', ' ') @(NxAppExtra->'--asset &quot;%(FullPath)=%(Name)&quot;', ' ') --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
+    <!-- the assets go in a list file: an app with many files does not fit a command line (cmd.exe: 8191 characters) -->
+    <ItemGroup>
+      <NxApkAssetLine Include="@(NxApkAsset->'%(FullPath)=%(Rel)')" />
+      <NxApkAssetLine Include="@(NxAppExtra->'%(FullPath)=%(Name)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)nx-apk-assets.txt" Lines="@(NxApkAssetLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="dotnet run --project &quot;$(NxApkTool)&quot; -c Release -- --manifest &quot;$(NxManifest)&quot; --java &quot;$(NxSdlJava)&quot; --java &quot;$(NxEngineJava)&quot; --lib &quot;@(NxSdlShared)&quot; --lib &quot;$(PublishDir)lib$(TargetName).so=libmain.so&quot; --assets &quot;$(IntermediateOutputPath)nx-apk-assets.txt&quot; --version-name $(Version) --out &quot;$(NxApkOut)&quot;" />
   </Target>
 
   <Import Project="$(NexusStudioRoot)src/AppCore.Views/build/AppViews.targets" Condition="'$(NxConsole)' != 'true'" />

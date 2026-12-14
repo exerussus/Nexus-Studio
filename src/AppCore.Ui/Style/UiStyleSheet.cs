@@ -197,6 +197,25 @@ public sealed class UiStyleSheet
 
     internal ReadOnlySpan<UssToken> TokenSpan(int start, int count) => new(Tokens, start, count);
 
+    /// <summary>
+    /// The files the sheet's values point to with url(...) (images, fonts), as project paths without the leading
+    /// "/" — what an app has to ship for it. Paths of other schemes (unity-theme://) are left out.
+    /// </summary>
+    public IEnumerable<string> Urls()
+    {
+        for (int i = 0; i < TokenTotal; i++)
+        {
+            if (Tokens[i].Kind == UssTokenKind.Url)
+            {
+                string p = UiNames.Get(Tokens[i].Name);
+                if (p.Length > 0 && !p.Contains("://", StringComparison.Ordinal))
+                {
+                    yield return UiPaths.Normalize(p);
+                }
+            }
+        }
+    }
+
     internal int AddToken(in UssToken t)
     {
         if (TokenTotal == Tokens.Length)

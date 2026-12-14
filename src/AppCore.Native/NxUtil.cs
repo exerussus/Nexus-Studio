@@ -14,6 +14,14 @@ public static unsafe class NxUtil
         return b;
     }
 
+    /// <summary>
+    /// Running on Android. <see cref="OperatingSystem.IsAndroid"/> is false in a NativeAOT build for linux-bionic, so the
+    /// runtime identifier the app was built for decides.
+    /// </summary>
+    public static bool IsAndroid { get; } = OperatingSystem.IsAndroid()
+        || System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier.StartsWith("linux-bionic", StringComparison.Ordinal)
+        || System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier.StartsWith("android", StringComparison.Ordinal);
+
     /// <summary>Also gets every line logged (dev tools: the game bridge keeps the last ones). Main thread.</summary>
     public static Action<string>? Listener;
 
@@ -44,6 +52,23 @@ public static unsafe class NxUtil
         byte[] result = new ReadOnlySpan<byte>(data, checked((int)size)).ToArray();
         Nx.Free(data);
         return result;
+    }
+
+    /// <summary>
+    /// The folder the app may write its own data to (settings, saves), with a trailing separator: %APPDATA%\org\app\
+    /// on Windows, the app's internal files folder on Android. Null when the platform gives none. Needs nx_init.
+    /// </summary>
+    public static string? DataDir(string org, string app)
+    {
+        byte* buffer = stackalloc byte[1024];
+        int n;
+        fixed (byte* o = Utf8(org))
+        fixed (byte* a = Utf8(app))
+        {
+            n = Nx.DataDir(o, a, buffer, 1024);
+        }
+
+        return n > 0 ? System.Text.Encoding.UTF8.GetString(buffer, n) : null;
     }
 
     /// <summary>Decodes the zero-terminated UTF-8 of an event into chars; no allocation.</summary>

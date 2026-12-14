@@ -373,6 +373,10 @@ unsigned char* nx_image_decode(const void* data, size_t size, int* w, int* h);
 void nx_image_free(unsigned char* pixels);
 
 uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t* height) {
+    return nx_texture_load_ex(data, size, width, height, 0);
+}
+
+uint32_t nx_texture_load_ex(const void* data, size_t size, int32_t* width, int32_t* height, uint32_t flags) {
     if (!nx.ready) return 0;
     int w = 0, h = 0;
     unsigned char* px = nx_image_decode(data, size, &w, &h);
@@ -381,7 +385,7 @@ uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t*
         return 0;
     }
     /* premultiplied alpha: filtering at transparent edges stays clean and matches the UI blend */
-    for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++) {
+    for (size_t i = 0, n = (flags & NX_TEXTURE_STRAIGHT) ? 0 : (size_t)w * (size_t)h; i < n; i++) {
         unsigned char* p = px + i * 4;
         unsigned a = p[3];
         p[0] = (unsigned char)((p[0] * a + 127) / 255);
@@ -426,6 +430,17 @@ void* nx_load_file(const char* path, size_t* size) {
 
 void nx_free(void* ptr) {
     SDL_free(ptr);
+}
+
+int32_t nx_data_dir(const char* org, const char* app, char* out, int32_t capacity) {
+    if (!app || !out || capacity <= 0) return 0;
+    char* path = SDL_GetPrefPath(org, app);
+    if (!path) return 0;
+    int32_t n = (int32_t)SDL_strlen(path);
+    if (n >= capacity) n = 0;
+    else SDL_memcpy(out, path, (size_t)n + 1);
+    SDL_free(path);
+    return n;
 }
 
 /* ------------------------------------------------------------------ lifecycle */
@@ -748,6 +763,28 @@ void nx_set_vsync(int32_t vsync) {
     nx.vsync = vsync != 0;
 #if !defined(SOKOL_D3D11)
     SDL_GL_SetSwapInterval(nx.vsync ? 1 : 0);
+#endif
+}
+
+void nx_set_window_mode(int32_t mode, int32_t width, int32_t height) {
+#if defined(__ANDROID__)
+    (void)mode; (void)width; (void)height;
+#else
+    if (!nx.ready || !nx.window) return;
+    if (mode == NX_WINDOW_FULLSCREEN) {
+        SDL_DisplayID display = SDL_GetDisplayForWindow(nx.window);
+        const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display);
+        SDL_DisplayMode closest;
+        if (desktop && SDL_GetClosestFullscreenDisplayMode(display, desktop->w, desktop->h, desktop->refresh_rate, true, &closest))
+            SDL_SetWindowFullscreenMode(nx.window, &closest);
+        SDL_SetWindowFullscreen(nx.window, true);
+    } else if (mode == NX_WINDOW_BORDERLESS) {
+        SDL_SetWindowFullscreenMode(nx.window, NULL); /* NULL = borderless over the desktop */
+        SDL_SetWindowFullscreen(nx.window, true);
+    } else {
+        SDL_SetWindowFullscreen(nx.window, false);
+        if (width > 0 && height > 0) SDL_SetWindowSize(nx.window, width, height);
+    }
 #endif
 }
 

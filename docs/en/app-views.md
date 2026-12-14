@@ -20,6 +20,29 @@ Layouts are found by convention, `Assets/App/Pages|Popups|Fragments/<Type>/<id>.
 
 Ids are Latin letters, digits, `_` and `-`, unique across all views. `AppManifest.Parse` reports problems with their line numbers (an unknown key, a taken id, a back target or an owner that does not exist) and never throws.
 
+The optional `ui` section says how the layouts are shown, so that screens written for UI Toolkit look as they do there:
+
+```json
+"ui": {
+  "theme": "Assets/App/UIToolkit/AppTheme.tss",
+  "referenceWidth": 1920,
+  "rootType": "UIDocumentRootElement",
+  "layers": [ "Game.Views.FullLayer" ], "safeLayers": [ "Game.Views.SafeLayer" ],
+  "hostTypes": [ "Game.Views.FragmentHost" ],
+  "elements": [ "Game.Ui.Icon=icon", "Game.Ui.Portrait=portrait/portrait__letter" ]
+}
+```
+
+- **theme** — the project path of the theme (`.tss`); without it the engine's built-in theme.
+- **referenceWidth** — layout units across the screen (UI Toolkit's "scale with screen size, match width").
+- **rootType** — the type name of the root element, for themes that select it.
+- **layers**, **safeLayers** — element types that are full-screen layers and layers inside the safe area.
+- **hostTypes** — fragment host types of another runtime (as `RegisterHostType`).
+- **elements** — stand-ins for custom elements ([ui-uxml.md](ui-uxml.md#project-elements)).
+
+`UiSettings.MakeRegistry()` makes the element registry they ask for; the app runner ([app-runner.md](app-runner.md))
+applies the whole section.
+
 A fragment host in a layout:
 
 ```xml

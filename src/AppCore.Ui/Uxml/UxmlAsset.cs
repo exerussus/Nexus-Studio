@@ -113,6 +113,18 @@ public sealed class UxmlAsset
         }
     }
 
+    /// <summary>Files the document's inline styles point to with url(...) (see <see cref="UiStyleSheet.Urls"/>).</summary>
+    public IEnumerable<string> InlineUrls()
+    {
+        foreach (UiStyleSheet s in Inline)
+        {
+            foreach (string url in s.Urls())
+            {
+                yield return url;
+            }
+        }
+    }
+
     /// <summary>Style sheets and templates this document needs.</summary>
     public IEnumerable<string> Dependencies()
     {

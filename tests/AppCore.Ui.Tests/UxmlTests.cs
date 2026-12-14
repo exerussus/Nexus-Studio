@@ -40,6 +40,62 @@ internal static class UxmlTests
 
     public static void Register()
     {
+        Program.Add("ui from code: build, find, show, clear (as UI Toolkit code does)", () =>
+        {
+            var t = new UiTree(64);
+            int root = t.Create();
+            int panel = UiBuild.Box(t, root, "menu-panel bf-card");
+            int title = UiBuild.Label(t, panel, "Title", "menu-title");
+            int play = UiBuild.Button(t, panel, "Play", "menu-option bf-play");
+            int list = UiBuild.ScrollView(t, panel, UiScrollMode.Vertical, out int content, "replays");
+            int row = UiBuild.Label(t, list, "a replay", "menu-option");
+            Assert.True(t.HasClass(panel, "menu-panel") && t.HasClass(panel, "bf-card") && UiNames.Get(t.TypeName[panel]) == "VisualElement", "box: type and classes");
+            Assert.True(UiNames.Get(t.TypeName[title]) == "Label" && t.HasClass(title, "unity-label") && t.TextOf(title).SequenceEqual("Title"), "label");
+            Assert.True(UiNames.Get(t.TypeName[play]) == "Button" && t.HasClass(play, "unity-button") && (t.Interact[play] & UiInteract.Clickable) != 0, "button");
+            Assert.True(t.Parent[row] == content && UiBuild.ContentOf(t, list) == content, "a ScrollView keeps children in its content");
+            Assert.True(UiBuild.Find(t, root, "bf-play") == play && UiBuild.Find(t, panel, "menu-panel") == panel && UiBuild.Find(t, root, "nothing") == -1, "find by class, the root included");
+            Assert.True(UiBuild.FindType(t, root, "Label") == title && UiBuild.FindType(t, root, "UnityEngine.UIElements.Button") == play, "find by type, local or full name");
+            var all = new List<int>();
+            UiBuild.FindAll(t, root, "menu-option", all);
+            Assert.True(all.Count == 2 && all[0] == play && all[1] == row, "all with a class, in document order");
+            int volume = UiControls.CreateSlider(t, null, 0, 100, 50);
+            Assert.True(t.HasClass(volume, "unity-base-field--no-label"), "a slider without a label");
+            UiControls.SetFieldLabel(t, volume, "Master, 50%");
+            int label = t.FirstChild[volume];
+            Assert.True(t.HasClass(label, "unity-slider__label") && t.TextOf(label).SequenceEqual("Master, 50%") && !t.HasClass(volume, "unity-base-field--no-label"), "label made first");
+            UiControls.SetFieldLabel(t, volume, "Master, 60%");
+            Assert.True(t.FirstChild[volume] == label && t.TextOf(label).SequenceEqual("Master, 60%"), "label text changed in place");
+            UiBuild.Show(t, panel, false);
+            Assert.True(t.Collapsed[panel], "hidden: display none");
+            UiBuild.Clear(t, list);
+            Assert.True(!t.Alive[row] && t.FirstChild[content] < 0 && t.Alive[list], "clear empties the content, the view stays");
+        });
+
+        Program.Add("ui from code: element.style and style.display over the sheets", () =>
+        {
+            var t = new UiTree(16);
+            int root = t.Create();
+            t.AddStyleSheet(root, UssParser.Parse(".hidden { display: none; width: 10px; } .box { width: 50px; }"));
+            int a = UiBuild.Box(t, root, "hidden");
+            int b = UiBuild.Box(t, root, "box");
+            t.SetInlineStyle(b, UssParser.ParseInline("width: 70px; height: 5px;"));
+            UiStyle.Update(t, root);
+            Assert.True(t.Display[a] == Display.None, "the sheet hides it");
+            UiBuild.Show(t, a, true);
+            UiStyle.Update(t, root);
+            Assert.True(t.Display[a] == Display.Flex, "style.display = flex beats the sheet");
+            UiBuild.Show(t, a, false);
+            UiStyle.Update(t, root);
+            Assert.True(t.Display[a] == Display.None && t.Collapsed[a], "and none hides it again");
+            t.SetStyle(b, "width", "120px");
+            t.SetStyle(b, "left", "3px");
+            UiStyle.Update(t, root);
+            Assert.True(t.Width[b].Value == 120 && t.Height[b].Value == 5 && t.Inset[b * 4].Value == 3, "code beats inline, inline stays for the rest: " + t.CodeStyleOf(b));
+            t.SetStyle(b, "width", null);
+            UiStyle.Update(t, root);
+            Assert.True(t.Width[b].Value == 70 && t.CodeStyleOf(b) == "left: 3px;", "a property taken away: back to the inline style");
+        });
+
         Program.Add("uxml: compile", () =>
         {
             UxmlAsset a = UxmlCompiler.Compile(Menu, "Assets/Ui/Menu.uxml");

@@ -38,6 +38,17 @@ public sealed partial class UiTree
     internal readonly RangePool<int> SheetPool = new(16);
     /// <summary>Inline style sheet (registry id) or -1.</summary>
     internal int[] InlineSheet = Array.Empty<int>();
+
+    /// <summary>Style set by code (<see cref="SetStyle"/>), above the inline style: UI Toolkit's element.style.</summary>
+    internal int[] CodeSheet = Array.Empty<int>();
+    private string?[] codeCss = Array.Empty<string?>();
+    private readonly System.Collections.Generic.Dictionary<string, UiStyleSheet> codeSheets = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// display: flex set by code (<see cref="SetShown"/>): beats a style that hides the element, as setting
+    /// style.display does in UI Toolkit; <see cref="Collapsed"/> still wins.
+    /// </summary>
+    public bool[] ForcedShown = Array.Empty<bool>();
     public StyleDirty[] StyleState = Array.Empty<StyleDirty>();
 
     // ---- custom properties: an element with own --x declarations is a scope; others use the parent's
@@ -203,6 +214,77 @@ public sealed partial class UiTree
         MarkStyleDirty(i, false);
     }
 
+    /// <summary>
+    /// Sets one property from code, as <c>element.style.width = …</c> does in UI Toolkit: the value is USS text
+    /// ("600px", "absolute", "3.2 3.2"); null takes the property away. It beats the sheets and the inline style. Cold
+    /// path: the properties of an element are kept as text and compiled again; the same text reuses its compiled sheet.
+    /// </summary>
+    public void SetStyle(int i, string property, string? value)
+    {
+        string css = codeCss[i] ?? string.Empty;
+        var text = new System.Text.StringBuilder(css.Length + property.Length + 16);
+        foreach (string decl in css.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = decl.IndexOf(':');
+            if (colon > 0 && decl.AsSpan(0, colon).Trim().SequenceEqual(property))
+            {
+                continue;
+            }
+
+            text.Append(decl.Trim()).Append("; ");
+        }
+
+        if (!string.IsNullOrEmpty(value))
+        {
+            text.Append(property).Append(": ").Append(value).Append("; ");
+        }
+
+        SetCodeStyle(i, text.ToString());
+    }
+
+    /// <summary>Several properties at once ("left: 0; width: 600px;"), replacing what code set before.</summary>
+    public void SetCodeStyle(int i, string? css)
+    {
+        css = string.IsNullOrWhiteSpace(css) ? null : css.Trim();
+        if (codeCss[i] == css)
+        {
+            return;
+        }
+
+        codeCss[i] = css;
+        if (css == null)
+        {
+            CodeSheet[i] = -1;
+        }
+        else
+        {
+            if (!codeSheets.TryGetValue(css, out UiStyleSheet? sheet))
+            {
+                sheet = UssParser.ParseInline(css);
+                codeSheets[css] = sheet;
+            }
+
+            CodeSheet[i] = RegisterSheet(sheet);
+        }
+
+        MarkStyleDirty(i, false);
+    }
+
+    /// <summary>What code set with <see cref="SetStyle"/>, as USS text, or null.</summary>
+    public string? CodeStyleOf(int i) => codeCss[i];
+
+    /// <summary>Shown (display: flex over the styles) or hidden (display: none), as setting style.display in UI Toolkit.</summary>
+    public void SetShown(int i, bool shown)
+    {
+        if (shown && !ForcedShown[i])
+        {
+            ForcedShown[i] = true;
+            MarkStyleDirty(i, false);
+        }
+
+        SetCollapsed(i, !shown);
+    }
+
     // ------------------------------------------------------------------ identity
 
     public void SetTypeName(int i, string type)
@@ -321,7 +403,9 @@ public sealed partial class UiTree
         TypeName[i] = ElementName[i] = 0;
         Pseudo[i] = PseudoState.None;
         ClassCount[i] = SheetCount[i] = VarCount[i] = 0;
-        InlineSheet[i] = -1;
+        InlineSheet[i] = CodeSheet[i] = -1;
+        codeCss[i] = null;
+        ForcedShown[i] = false;
         VarScope[i] = ScopeParent[i] = -1;
         StyleState[i] = StyleDirty.Subtree;
     }
@@ -389,6 +473,9 @@ public sealed partial class UiTree
         Array.Resize(ref SheetCount, capacity);
         Array.Resize(ref SheetCap, capacity);
         Array.Resize(ref InlineSheet, capacity);
+        Array.Resize(ref CodeSheet, capacity);
+        Array.Resize(ref codeCss, capacity);
+        Array.Resize(ref ForcedShown, capacity);
         Array.Resize(ref StyleState, capacity);
         Array.Resize(ref VarScope, capacity);
         Array.Resize(ref ScopeParent, capacity);

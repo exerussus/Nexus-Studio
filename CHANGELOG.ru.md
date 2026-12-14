@@ -3,6 +3,28 @@
 Все заметные изменения движка. Версии — `major.minor.patch`: minor — новый функционал, patch — исправления.
 English version: [CHANGELOG.md](CHANGELOG.md).
 
+## [0.22.0] — 2026-12-14
+
+### Добавлено
+- Раннер приложения (`src/AppCore.App`): `AppRunner.Run(AppSpec)` ведёт приложение с экранами от старта до выхода — окно и цикл, шрифты, интерфейс из `app.json`, загрузку, перезапуск в том же процессе с проверкой утечек, системное «назад»; код приложения — набор статических хуков (`AppHooks`: setup, teardown, restart, click, signal, value, update, late update, frame, «назад» на стартовой), вокруг него — модули `AppModule` (`HotReloadModule`, `AudioModule.Create()`, `BridgeModule.Create(name)`). Горячая перезагрузка — модуль, поэтому приложение без неё не тащит слежение за файлами. Документация: [app-runner.md](docs/ru/app-runner.md).
+- Раздел `ui` в `app.json`: тема, опорная ширина, тип корня, типы слоёв, типы хостов фрагментов и заглушки элементов экранов, написанных под UI Toolkit; `UiSettings.MakeRegistry()`.
+- Файлы приложения по ссылкам (`NxAppFiles=referenced`, по умолчанию): `nexus-ui files` идёт от `app.json` по вёрстке, стилям, темам, картинкам и каталогу звуков, сборка кладёт только их и останавливается на отсутствующем; `NxAppFiles=all` оставляет весь набор.
+- Шрифты из стилей: `nexus-ui fonts` делает атлас MTSDF с кернингом для каждого шрифта, на который указывает стиль, и `fonts.json` (`NxFontCharset`, по умолчанию `sdk/fonts/charset.txt`: латиница, Latin-1, кириллица, пунктуация, стрелки); раннер их грузит (`AppFiles.LoadFonts`). Атласы грузятся без домножения альфы (`Nx.TextureLoadEx`, `Nx.TextureStraight`).
+- Интерфейс кодом: `UiBuild` (`Box`, `Label`, `Button`, `ScrollView`, `TextField`, `Toggle`, `Find`, `FindAll`, `FindType`, `Clear`, `Add`); стиль кода как `element.style` UI Toolkit (`SetStyle`, `SetCodeStyle`, `CodeStyleOf`, применяется после встроенного стиля); `SetShown` как `style.display`; `UiControls.SetFieldLabel`.
+- `NxUtil.DataDir(org, app)` — папка для данных приложения, доступная на запись; `Nx.SetWindowMode` — окно, полный экран или окно без рамки; `NxUtil.IsAndroid`.
+- Мост игры: `ui.click`, `ui.text`, `ui.inspect`, `ui.set`, `ui.type` и `ui.tree --from` принимают имя элемента, его тип или классы (`.a.b`), с `:N` — N-й такой на экране, так что элементами, созданными кодом, можно управлять.
+- `UiStyleSheet.Urls()`, `UxmlAsset.InlineUrls()`: файлы, на которые указывает таблица стилей или вёрстка; ссылки `project://database/...` разрешаются в пути проекта.
+
+### Изменено
+- SDK: свойства, зависящие от настроек самого проекта (`NxConsole`, `NxAppRoot`, …), выводятся в targets, после тела проекта; unsafe-код разрешён по умолчанию; приложения ссылаются на `AppCore.App`.
+- Android: библиотека приложения публикуется как `lib<сборка>.so` и пакуется в APK как `libmain.so` (сборка больше не переименовывается в `main`); `ApkBuild` принимает ассеты списком в файле (`--assets`) и библиотеку под другим именем (`--lib FILE=NAME.so`).
+- Демо приложения работает на раннере. exe для Windows — 3,40 МБ, APK — 1,91 МБ.
+
+### Исправлено
+- APK приложения с большим числом файлов не собирался на Windows: командная строка передавала ассеты по одному и превышала 8191 символ cmd.exe.
+- `ui.click` и `ui.type` нажимали середину блока раскладки элемента, а не того места, где он нарисован: под масштабированным или сдвинутым предком попадали в другое.
+- `url()` со схемой (`unity-theme://default`) портился нормализацией пути.
+
 ## [0.21.0] — 2026-12-14
 
 ### Добавлено

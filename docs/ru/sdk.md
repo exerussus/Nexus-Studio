@@ -35,10 +35,12 @@
 
 ## Что SDK даёт проекту
 
-- .NET 11, NativeAOT (`PublishAot`), `OptimizationPreference=Speed`, инвариантная глобализация, системные ключи ресурсов.
+- .NET 11, NativeAOT (`PublishAot`), `OptimizationPreference=Speed`, инвариантная глобализация, системные ключи ресурсов,
+  разрешён unsafe-код (код экранов и хуки раннера — указатели на функции).
 - Приложение (по умолчанию): исполняемый файл на десктопе; на Android — `libmain.so`, которую грузит activity движка,
   после `publish -r linux-bionic-arm64` она пакуется в APK (без Gradle). Ссылается на проекты движка (`AppCore.Native`,
-  `AppCore.Ui`, `AppCore`, `AppCore.Views`, а с `NxBridge`/`NxAudio` — `AppCore.Bridge`/`AppCore.Audio`), линкует
+  `AppCore.Ui`, `AppCore`, `AppCore.Views`, `AppCore.App` ([app-runner.md](app-runner.md)), а с `NxBridge`/`NxAudio` —
+  `AppCore.Bridge`/`AppCore.Audio`), линкует
   нативное ядро из `build/native/<rid>[-audio]`, генерирует код экранов из `Assets/App/app.json`
   ([app-views.md](app-views.md)) и кладёт файлы приложения.
 - Консольная программа (`NxConsole=true`): тесты, прогоны без экрана, инструменты. Без ссылок на движок, без экранов и
@@ -54,11 +56,31 @@
 | `NxAndroidPackage`, `NxAndroidLabel` | пакет APK (по умолчанию `nexusstudio.<проект>`) и подпись |
 | `NxApkOut` | куда класть APK; по умолчанию `bin/apk/<пакет>.apk` |
 | `NxInternet` | разрешение INTERNET; с мостом включено по умолчанию |
+| `NxAppFiles` | `referenced` (по умолчанию) или `all`: какие файлы поставлять (ниже) |
+| `NxFontCharset` | символы атласов шрифтов; по умолчанию `sdk/fonts/charset.txt` |
 | `NexusStudioMinVersion` | версия движка, ниже которой проект не собирается |
 
-Файлы приложения — элементы `NxAppFile`: по умолчанию вёрстка, стили, темы, JSON и картинки из `$(NxAppRoot)Assets`
-(и звуки с `NxAudio`). Проект со своим списком заменяет умолчание; элементы `NxAppExtra` (`Name` — путь внутри APK)
-добавляются в цели, которая идёт перед `NxApk`. Манифест APK — из `sdk/android/AndroidManifest.xml`.
+## Файлы приложения
+
+С `NxAppFiles=referenced` (по умолчанию) приложение поставляет то, чем пользуется: `nexus-ui files <проект> <список>`
+идёт от `app.json` — вёрстка его вью и скринов, стили и темы, до которых она дотягивается (`ui.theme` из `app.json`
+или все `.tss`), картинки из их `url()`, а с `NxAudio` — `sounds.json` и его клипы — и останавливает сборку на
+отсутствующем файле. `NxAppFiles=all` вместо этого кладёт всю вёрстку, стили, темы, JSON и картинки из
+`$(NxAppRoot)Assets` (и звуки с `NxAudio`).
+
+Элементы `NxAppFile` добавляют файлы, которые код грузит сам (любой путь под `$(NxAppRoot)`; с `all` проект со своим
+списком заменяет набор по умолчанию). Элементы `NxAppExtra` (`Name` — путь внутри APK) добавляются в цели, которая идёт
+перед `NxApk`. Всё поставляемое сохраняет путь под `$(NxAppRoot)`: рядом с исполняемым файлом на десктопе, ассетом APK
+на Android. Манифест APK — из `sdk/android/AndroidManifest.xml`; библиотека приложения публикуется как
+`lib<сборка>.so` и попадает в APK как `libmain.so`.
+
+## Шрифты
+
+Шрифты, на которые указывают стили (`url()` файла `.ttf` или `.otf`), при сборке становятся атласами MSDF:
+`nexus-ui fonts <проект> <список> <папка>` делает MTSDF PNG и метрики с кернингом для каждого шрифта (msdf-atlas-gen из
+инструментов движка) по символам `NxFontCharset` (диапазоны вида `[0x20, 0x7E], 0x2116`) и `fonts.json` со списком;
+шрифт по умолчанию — первый, который называет тема. Раннер грузит их при старте ([app-runner.md](app-runner.md#шрифты));
+приложение без шрифтов получает встроенный запасной.
 
 `NxConsole` читают targets, поэтому проект ставит его в своём `.csproj`; всё, что от него зависит (ссылки на движок,
 исполняемый файл или библиотека на Android), решается там.

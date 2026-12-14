@@ -154,6 +154,12 @@ NX_API int32_t nx_wait(nx_event* events, int32_t max, int32_t timeout_ms);
 NX_API void nx_wake(void);
 /* Changes vertical sync at runtime. */
 NX_API void nx_set_vsync(int32_t vsync);
+/* Window modes (desktop; no-op on Android): a window of width x height, exclusive fullscreen at the desktop's
+   resolution, or a borderless window over the whole display. */
+#define NX_WINDOW_WINDOWED 0
+#define NX_WINDOW_FULLSCREEN 1
+#define NX_WINDOW_BORDERLESS 2
+NX_API void nx_set_window_mode(int32_t mode, int32_t width, int32_t height);
 NX_API void nx_get_info(nx_info* info);
 NX_API void nx_frame(const nx_frame_desc* frame);
 /* Seconds since nx_init, monotonic. */
@@ -163,6 +169,10 @@ NX_API double nx_time(void);
 NX_API uint32_t nx_texture_create(int32_t width, int32_t height, const void* rgba);
 /* Decodes PNG/JPEG/TGA/BMP bytes into a texture; width and height may be NULL. Returns a handle (0 = failure). */
 NX_API uint32_t nx_texture_load(const void* data, size_t size, int32_t* width, int32_t* height);
+/* nx_texture_load_ex flags */
+#define NX_TEXTURE_STRAIGHT 1 /* keep the channels as stored (no premultiplied alpha): data textures such as MSDF font atlases */
+/* As nx_texture_load, with NX_TEXTURE_* flags. */
+NX_API uint32_t nx_texture_load_ex(const void* data, size_t size, int32_t* width, int32_t* height, uint32_t flags);
 /* frees a texture; its id may be given to a later texture (0, the white pixel, stays) */
 NX_API void nx_texture_destroy(uint32_t id);
 /* textures alive, the white pixel included (for leak checks) */
@@ -178,6 +188,9 @@ NX_API uint32_t nx_mesh_create(const float* vertices, int32_t vertex_count, cons
 
 /* Reads a file shipped with the app (next to the executable, or an APK asset). Free with nx_free. */
 NX_API void* nx_load_file(const char* path, size_t* size);
+/* The folder an app may write its own data to (settings, saves), with a trailing separator, as UTF-8 into out:
+   %APPDATA%\org\app\ on Windows, the app's internal files folder on Android. Returns its length, 0 = none. */
+NX_API int32_t nx_data_dir(const char* org, const char* app, char* out, int32_t capacity);
 NX_API void nx_free(void* ptr);
 
 /* Soft keyboard / IME: enable with the text field rectangle in framebuffer pixels. */

@@ -30,6 +30,18 @@ UiStyle.Update(tree, root);
 
 `src` takes the forms UI Toolkit writes: `project://database/Assets/...?...#...`, `/Assets/...`, or a path relative to the document. `unity-theme://default` is the built-in theme.
 
+## Building from code
+
+Screens that a layout does not describe are built by code with `UiBuild`, the way UI Toolkit code does: `Box`,
+`Label`, `Button`, `ScrollView(…, out content)`, `TextField`, `Toggle` create an element with its classes under a
+parent; `Find` / `FindAll` / `FindType` look one up by class or type (the root included), `Clear` empties an element,
+`Add` moves one in (into a scroll view's content). Styles apply as to elements from a layout.
+
+`element.style` of UI Toolkit is the code style: `t.SetStyle(e, "width", "120px")` or `t.SetCodeStyle(e, css)` (a whole
+declaration list), read back with `CodeStyleOf`. It goes after the inline style of the layout, as in UI Toolkit, and
+the same text is compiled once. `t.SetShown(e, shown)` is `style.display`: it shows or hides an element whatever its
+classes say. `UiControls.SetFieldLabel(t, field, text)` adds, changes or removes a field's label.
+
 ## Project elements
 
 A project element is registered under its full type name — the `xmlns` namespace plus the element name (`xmlns:my="Game.Ui"` and `<my:Gauge>` give `Game.Ui.Gauge`). The factory creates the element and returns where children go:

@@ -194,6 +194,12 @@ public static unsafe partial class Nx
     [LibraryImport(Lib, EntryPoint = "nx_wake")]
     public static partial void Wake();
 
+    public const int WindowWindowed = 0, WindowFullscreen = 1, WindowBorderless = 2;
+
+    /// <summary>Windowed (width × height), exclusive fullscreen or borderless over the display; desktop only.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_set_window_mode")]
+    public static partial void SetWindowMode(int mode, int width, int height);
+
     [LibraryImport(Lib, EntryPoint = "nx_set_vsync")]
     public static partial void SetVsync(int vsync);
 
@@ -212,6 +218,13 @@ public static unsafe partial class Nx
     [LibraryImport(Lib, EntryPoint = "nx_texture_load")]
     public static partial uint TextureLoad(void* data, nuint size, int* width, int* height);
 
+    /// <summary>Keep the channels as stored, no premultiplied alpha (data textures: MSDF font atlases).</summary>
+    public const uint TextureStraight = 1;
+
+    /// <summary>As <see cref="TextureLoad"/>, with flags (<see cref="TextureStraight"/>).</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_texture_load_ex")]
+    public static partial uint TextureLoadEx(void* data, nuint size, int* width, int* height, uint flags);
+
     /// <summary>Frees a texture; its id may be reused. 0 (the white pixel) stays.</summary>
     [LibraryImport(Lib, EntryPoint = "nx_texture_destroy")]
     public static partial void TextureDestroy(uint id);
@@ -229,6 +242,10 @@ public static unsafe partial class Nx
 
     [LibraryImport(Lib, EntryPoint = "nx_load_file")]
     public static partial void* LoadFile(byte* path, nuint* size);
+
+    /// <summary>The app's own data folder (SDL_GetPrefPath), UTF-8 into <paramref name="out"/>; returns its length, 0 = none.</summary>
+    [LibraryImport(Lib, EntryPoint = "nx_data_dir")]
+    public static partial int DataDir(byte* org, byte* app, byte* @out, int capacity);
 
     [LibraryImport(Lib, EntryPoint = "nx_free")]
     public static partial void Free(void* ptr);

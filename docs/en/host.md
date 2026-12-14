@@ -215,8 +215,10 @@ The game's commands:
 | `views.state`, `views.page <id> [--screen]`, `views.popup <id>`, `views.back`, `views.error <text>` | navigation |
 | `app.restart [--reason]`, `app.quit` | restart in the same process (waits for the boot), quit |
 
-A click presses and releases the pointer at the middle of the element and waits two updates, so the handlers have
-run when it answers. The host adds `--game <id>` to each of them when several games are attached.
+`<name>` is an element's name, its type name, or classes (`.menu-option`, `.bf-cut.bf-play`: all of them), with `:N` for
+the Nth match on screen (`.wk-tab:3`); elements made by code have no names, classes find them. Only elements on screen
+count (not inside a hidden subtree). A click presses and releases the pointer at the middle of the element as it is
+drawn (its own and its ancestors' transforms applied) and waits two updates, so the handlers have run when it answers. The host adds `--game <id>` to each of them when several games are attached.
 
 ## Gate of the app demo
 

@@ -30,23 +30,11 @@
     <OptimizationPreference Condition="'$(OptimizationPreference)' == ''">Speed</OptimizationPreference>
     <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">true</UseSystemResourceKeys>
     <InvariantGlobalization Condition="'$(InvariantGlobalization)' == ''">true</InvariantGlobalization>
+    <!-- the generated views' code and the runner's hooks are function pointers -->
+    <AllowUnsafeBlocks Condition="'$(AllowUnsafeBlocks)' == ''">true</AllowUnsafeBlocks>
 
-    <!-- the native core: build/native/<rid><variant>, a variant per set of modules with a native part -->
-    <NxNativeRid Condition="'$(RuntimeIdentifier)' == 'linux-bionic-arm64'">android-arm64</NxNativeRid>
-    <NxNativeRid Condition="'$(NxNativeRid)' == ''">$(RuntimeIdentifier)</NxNativeRid>
-    <NxNativeVariant Condition="'$(NxNativeVariant)' == '' And '$(NxAudio)' == 'true'">-audio</NxNativeVariant>
-    <NxNativeDir Condition="'$(NxNativeDir)' == ''">$(NexusStudioRoot)build/native/$(NxNativeRid)$(NxNativeVariant)/</NxNativeDir>
-
-    <NxAppRoot Condition="'$(NxAppRoot)' == ''">$(MSBuildProjectDirectory)/</NxAppRoot>
-    <NxAppRoot Condition="!HasTrailingSlash('$(NxAppRoot)')">$(NxAppRoot)/</NxAppRoot>
-    <NxAppProject Condition="'$(NxAppProject)' == ''">$(NxAppRoot.TrimEnd('/').TrimEnd('\'))</NxAppProject>
-    <NxPackFrom Condition="'$(NxPackFrom)' == ''">$(NxAppRoot)</NxPackFrom>
     <!-- publishing ships the compiled UI (app.uipack) instead of .uxml/.uss/.tss; -p:NxAppPack=false ships the text -->
     <NxAppPack Condition="'$(NxAppPack)' == ''">true</NxAppPack>
-
-    <DefineConstants Condition="'$(NxHotReload)' == 'true' And '$(RuntimeIdentifier)' != 'linux-bionic-arm64'">$(DefineConstants);NX_HOTRELOAD</DefineConstants>
-    <DefineConstants Condition="'$(NxBridge)' == 'true'">$(DefineConstants);NX_BRIDGE</DefineConstants>
-    <DefineConstants Condition="'$(NxAudio)' == 'true'">$(DefineConstants);NX_AUDIO</DefineConstants>
 
     <!-- the default font (until the app brings its own) -->
     <NxFontJson Condition="'$(NxFontJson)' == ''">$(NexusStudioRoot)samples/Prototype/assets/font.json</NxFontJson>

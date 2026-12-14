@@ -110,7 +110,7 @@ public static class GameCommands
         {
             Name = "ui.text",
             Summary = "The text of an element (or a field's value)",
-            Args = new[] { CommandArg.Pos("name", "element name") },
+            Args = new[] { CommandArg.Pos("name", "element: a name, a type, or classes (.a.b); :N for the Nth on screen") },
             Flags = CommandFlags.ReadOnly,
             Handler = Text,
         });
@@ -118,7 +118,7 @@ public static class GameCommands
         {
             Name = "ui.inspect",
             Summary = "An element: box, classes, computed style",
-            Args = new[] { CommandArg.Pos("name", "element name") },
+            Args = new[] { CommandArg.Pos("name", "element: a name, a type, or classes (.a.b); :N for the Nth on screen") },
             Flags = CommandFlags.ReadOnly,
             Handler = Inspect,
         });
@@ -126,14 +126,14 @@ public static class GameCommands
         {
             Name = "ui.click",
             Summary = "Click an element on screen (press and release at its centre, as a finger would)",
-            Args = new[] { CommandArg.Pos("name", "element name") },
+            Args = new[] { CommandArg.Pos("name", "element: a name, a type, or classes (.a.b); :N for the Nth on screen") },
             Handler = Click,
         });
         r.Add(new CommandSpec
         {
             Name = "ui.type",
             Summary = "Type text into a field (it is focused first)",
-            Args = new[] { CommandArg.Pos("name", "field name"), new CommandArg { Name = "text", Help = "the text", Required = true, Rest = true }, CommandArg.Flag("--clear", "empty the field first") },
+            Args = new[] { CommandArg.Pos("name", "field: a name, or classes (.a.b); :N for the Nth on screen"), new CommandArg { Name = "text", Help = "the text", Required = true, Rest = true }, CommandArg.Flag("--clear", "empty the field first") },
             Handler = Type,
         });
         r.Add(new CommandSpec
@@ -142,7 +142,7 @@ public static class GameCommands
             Summary = "Change an element live: text, classes, inline style",
             Args = new[]
             {
-                CommandArg.Pos("name", "element name"),
+                CommandArg.Pos("name", "element: a name, a type, or classes (.a.b); :N for the Nth on screen"),
                 CommandArg.Opt("--text", "new text"),
                 CommandArg.Opt("--add-class", "a class to add"),
                 CommandArg.Opt("--remove-class", "a class to remove"),
@@ -215,19 +215,55 @@ public static class GameCommands
         return false;
     }
 
-    /// <summary>An element on screen by name: not inside a collapsed subtree. -1 when there is none.</summary>
-    private static int Visible(UiTree t, int root, string name)
+    /// <summary>
+    /// An element on screen (not inside a collapsed subtree) by a selector: a name or a type name, or classes
+    /// (".menu-option", ".bf-cut.bf-play: both"); ":N" after it takes the Nth match on screen (1 = the first). -1 when
+    /// there is none. Elements made by code have no names: classes find them.
+    /// </summary>
+    private static int Visible(UiTree t, int root, string selector)
     {
-        int id = UiNames.Find(name);
-        if (id == UiNames.None)
+        int nth = 1;
+        int colon = selector.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(selector.AsSpan(colon + 1), out int n) && n > 0)
         {
-            return -1;
+            nth = n;
+            selector = selector.Substring(0, colon);
+        }
+
+        int[] classes = Array.Empty<int>();
+        int id = UiNames.None;
+        if (selector.StartsWith('.'))
+        {
+            string[] parts = selector.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            classes = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                classes[i] = UiNames.Find(parts[i]);
+                if (classes[i] == UiNames.None)
+                {
+                    return -1;
+                }
+            }
+        }
+        else
+        {
+            id = UiNames.Find(selector);
+            if (id == UiNames.None)
+            {
+                return -1;
+            }
         }
 
         int found = -1;
         Walk(t, root, false, (e, _) =>
         {
-            if (found < 0 && t.ElementName[e] == id)
+            if (found >= 0)
+            {
+                return;
+            }
+
+            bool match = classes.Length > 0 ? Array.TrueForAll(classes, c => t.HasClass(e, c)) : t.ElementName[e] == id || t.TypeName[e] == id;
+            if (match && --nth == 0)
             {
                 found = e;
             }
@@ -563,6 +599,15 @@ public static class GameCommands
 
     private static string Color(Color4 c) => FormattableString.Invariant($"rgba({Math.Round(c.R * 255)}, {Math.Round(c.G * 255)}, {Math.Round(c.B * 255)}, {Math.Round(c.A, 3)})");
 
+    /// <summary> The centre of an element where it is drawn: offsets and transforms (scale, rotate) of it and its ancestors applied. </summary>
+    private static void Centre(UiTree t, int e, out float x, out float y)
+    {
+        UiAffine m = UiHit.ToRoot(t, e);
+        float cx = t.RectW[e] / 2, cy = t.RectH[e] / 2;
+        x = m.X(cx, cy);
+        y = m.Y(cx, cy);
+    }
+
     private static void Click(CommandCall c)
     {
         if (!Need(c, out UiSurface s) || Target(c, s) is var e && e < 0)
@@ -571,7 +616,7 @@ public static class GameCommands
         }
 
         UiTree t = s.Tree;
-        float x = t.RectX[e] + t.RectW[e] / 2, y = t.RectY[e] + t.RectH[e] / 2;
+        Centre(t, e, out float x, out float y);
         s.Input.PointerMove(x, y);
         s.Input.PointerDown(x, y, 1, true);
         s.Input.PointerUp(x, y, 1, true);
@@ -589,7 +634,7 @@ public static class GameCommands
         }
 
         UiTree t = s.Tree;
-        float x = t.RectX[e] + t.RectW[e] / 2, y = t.RectY[e] + t.RectH[e] / 2;
+        Centre(t, e, out float x, out float y);
         s.Input.PointerDown(x, y, 1, true);
         s.Input.PointerUp(x, y, 1, true);
         if (c.Flag("--clear") && t.Control[e] == UiControl.TextField)

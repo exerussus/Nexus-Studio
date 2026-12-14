@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace NexusStudio.AppCore.Ui.Tests;
@@ -38,6 +39,20 @@ internal static class StyleTests
             var (t, root, el) = One(s, "a");
             Assert.Near(5, t.Height[el].Value, "height still applies");
             Assert.True(t.Width[el].IsAuto, "bad width is ignored");
+        });
+
+        Program.Add("uss: urls — relative, project://, the files a sheet needs", () =>
+        {
+            UiStyleSheet s = UssParser.Parse("""
+                .a { background-image: url("../Art/cloth.jpg"); }
+                .b { -unity-font: url("project://database/Assets/Fonts/Main.ttf?fileID=1&guid=x&type=3#Main"); }
+                .c { background-image: url("/Assets/Abs.png"); -unity-font-definition: resource("Fonts/Res"); }
+                .d { background-image: url("unity-theme://default"); }
+                """, "Assets/App/Styles/main.uss");
+            var urls = new List<string>(s.Urls());
+            Assert.True(urls.Contains("Assets/App/Art/cloth.jpg"), "relative to the sheet: " + string.Join(", ", urls));
+            Assert.True(urls.Contains("Assets/Fonts/Main.ttf"), "project://database/… without query and fragment");
+            Assert.True(urls.Contains("Assets/Abs.png") && urls.Count == 3, "absolute; resource() and other schemes are not files to ship");
         });
 
         Program.Add("uss: value forms", () =>

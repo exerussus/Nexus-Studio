@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The app runner: one run of an app (window, fonts, theme, screens, boot, restart, back key, modules) around the app's hooks. -->
+  <PropertyGroup>
+    <RootNamespace>NexusStudio.AppCore.App</RootNamespace>
+    <AssemblyName>NexusStudio.AppCore.App</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AppCore.Base/AppCore.Base.csproj" />
+    <ProjectReference Include="../AppCore.Native/AppCore.Native.csproj" />
+    <ProjectReference Include="../AppCore.Ui/AppCore.Ui.csproj" />
+    <ProjectReference Include="../AppCore/AppCore.csproj" />
+    <ProjectReference Include="../AppCore.Views/AppCore.Views.csproj" />
+  </ItemGroup>
+</Project>

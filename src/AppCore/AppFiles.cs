@@ -71,6 +71,109 @@ public static class AppFiles
 
         return f.Texture != 0 ? f : null;
     }
+
+    /// <summary>The font manifest the SDK writes next to the app's files: the atlases made from the fonts its styles use.</summary>
+    public const string FontsPath = "fonts.json";
+
+    /// <summary>
+    /// The app's fonts from <see cref="FontsPath"/>: <c>{ "default": "Assets/F/A.ttf", "fonts": [ { "font":
+    /// "Assets/F/A.ttf", "atlas": "fonts/A.json", "image": "fonts/A.png" } ] }</c>. Each atlas (msdf-atlas-gen JSON and
+    /// a PNG with its channels as stored) is registered under the font's project path, which is how styles name it.
+    /// Null when the app has no manifest or no font of it loads; <paramref name="problems"/> gets what went wrong.
+    /// </summary>
+    public static unsafe UiFontSet? LoadFonts(string dir, List<string> problems)
+    {
+        byte[]? manifest = Read(dir, FontsPath);
+        if (manifest == null)
+        {
+            return null;
+        }
+
+        string? defaultName = null;
+        var entries = new List<(string Font, string Atlas, string Image)>();
+        try
+        {
+            var r = new System.Text.Json.Utf8JsonReader(manifest);
+            r.Read();
+            while (r.Read() && r.TokenType == System.Text.Json.JsonTokenType.PropertyName)
+            {
+                string key = r.GetString()!;
+                r.Read();
+                if (key == "default" && r.TokenType == System.Text.Json.JsonTokenType.String)
+                {
+                    defaultName = r.GetString();
+                }
+                else if (key == "fonts" && r.TokenType == System.Text.Json.JsonTokenType.StartArray)
+                {
+                    while (r.Read() && r.TokenType == System.Text.Json.JsonTokenType.StartObject)
+                    {
+                        string font = "", atlas = "", image = "";
+                        while (r.Read() && r.TokenType == System.Text.Json.JsonTokenType.PropertyName)
+                        {
+                            string k = r.GetString()!;
+                            r.Read();
+                            string v = r.TokenType == System.Text.Json.JsonTokenType.String ? r.GetString()! : "";
+                            switch (k)
+                            {
+                                case "font": font = v; break;
+                                case "atlas": atlas = v; break;
+                                case "image": image = v; break;
+                            }
+                        }
+
+                        entries.Add((font, atlas, image));
+                    }
+                }
+                else
+                {
+                    r.Skip();
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            problems.Add(FontsPath + ": " + e.Message);
+            return null;
+        }
+
+        UiFontSet? set = null;
+        foreach ((string font, string atlas, string image) in entries)
+        {
+            byte[]? meta = Read(dir, atlas);
+            byte[]? png = Read(dir, image);
+            if (meta == null || png == null)
+            {
+                problems.Add(FontsPath + ": " + font + ": " + (meta == null ? atlas : image) + " not found");
+                continue;
+            }
+
+            UiFont f = UiFont.FromMsdfJson(font, meta);
+            int w, h;
+            fixed (byte* p = png)
+            {
+                f.Texture = Nx.TextureLoadEx(p, (nuint)png.Length, &w, &h, Nx.TextureStraight);
+            }
+
+            if (f.Texture == 0)
+            {
+                problems.Add(FontsPath + ": " + font + ": " + image + " does not decode");
+                continue;
+            }
+
+            if (set == null)
+            {
+                set = new UiFontSet(f);
+            }
+
+            set.Add(font, f);
+            if (font == defaultName)
+            {
+                set.Default = f;
+            }
+        }
+
+        return set;
+    }
 }
 
 /// <summary>UI assets (UXML, USS, TSS) by project path from the app's files or a folder (see <see cref="AppFiles"/>).</summary>
