@@ -24,6 +24,7 @@ public static unsafe class AppRunner
     private static string json = "";
     private static (int Readers, int Textures, int Surfaces) fresh;
     private static double quitAt = double.PositiveInfinity;
+    private static FixedStep ticks;
 
     // what one run builds; a restart tears it down and builds it again
     private static EventReader clicks, signals, values, screens;
@@ -44,6 +45,9 @@ public static unsafe class AppRunner
 
     /// <summary>Folder the run reads its screens and images from ("" = shipped with the app).</summary>
     public static string Dir { get; private set; } = "";
+
+    /// <summary>The fixed step of <see cref="AppHooks.Tick"/>: rate, steps given and dropped (unset without ticks).</summary>
+    public static ref readonly FixedStep Ticks => ref ticks;
 
     /// <summary>Time of the last update of the boot and the views (where views are built and switched), µs.</summary>
     public static double UpdateMicroseconds { get; private set; }
@@ -123,6 +127,11 @@ public static unsafe class AppRunner
         if (double.TryParse(Environment.GetEnvironmentVariable("NX_SECONDS"), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
         {
             quitAt = seconds;
+        }
+
+        if (spec.TickRate > 0 && spec.Hooks.Tick != null)
+        {
+            ticks = new FixedStep(spec.TickRate, spec.TickCatchUp > 0 ? spec.TickCatchUp : 4);
         }
 
         AppRestart.Wake = AppFrame.WakeFromAnyThread;
@@ -233,6 +242,7 @@ public static unsafe class AppRunner
         }
 
         reported = 0;
+        ticks.Reset(); // a new run ticks from its first update
         foreach (string p in Manifest.Problems)
         {
             NxUtil.Log(spec.Name + ": " + p);
@@ -343,6 +353,21 @@ public static unsafe class AppRunner
                 AppLoop.Quit();
             }
 
+            if (ticks.IsSet)
+            {
+                if (AppLoop.Suspended)
+                {
+                    ticks.Reset();
+                }
+                else
+                {
+                    for (int n = ticks.Advance(time.Now); n > 0; n--)
+                    {
+                        spec.Hooks.Tick(ticks.Step);
+                    }
+                }
+            }
+
             if (spec.Hooks.Update != null)
             {
                 spec.Hooks.Update(time);
@@ -384,7 +409,7 @@ public static unsafe class AppRunner
                 }
             }
 
-            double wake = Math.Min(Math.Min(Views.NextWake, Boot.NextWake), quitAt);
+            double wake = Math.Min(Math.Min(Views.NextWake, Boot.NextWake), Math.Min(quitAt, ticks.Next));
             if (spec.Hooks.LateUpdate != null)
             {
                 wake = Math.Min(wake, spec.Hooks.LateUpdate(time));
@@ -406,9 +431,10 @@ public static unsafe class AppRunner
                 wake = time.Now;
             }
 
+            // an update, not a frame: one is drawn then only if something changed on screen
             if (!double.IsPositiveInfinity(wake))
             {
-                AppFrame.WakeAt(wake);
+                AppFrame.TickAt(wake);
             }
 
             Report();

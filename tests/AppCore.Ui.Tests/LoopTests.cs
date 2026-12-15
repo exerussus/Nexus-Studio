@@ -148,6 +148,59 @@ internal static class LoopTests
             Assert.True(FramePlanner.Timeout(p, true, FrameReason.None, false, 10, 0, inf, 9) == 500, "background tick: 2 Hz");
         });
 
+        Program.Add("loop: a tick wakes the loop for an update but draws only if something changed", () =>
+        {
+            FramePolicy p = FramePolicy.Default;
+            double inf = double.PositiveInfinity;
+            Assert.True(FramePlanner.Timeout(p, false, FrameReason.None, false, 10, 0, inf, 10.25, 9) == 250, "tick: wake in 250 ms");
+            Assert.True(FramePlanner.Timeout(p, false, FrameReason.None, false, 10, 0, 10.125, 10.25, 9) == 125, "the earlier of a timer and a tick wakes");
+            // the loop gives Decide the timer only, never the tick: a due tick with nothing changed is no frame
+            Assert.True(FramePlanner.Decide(p, FrameReason.None, false, 10.1, 0, inf, 9) == FrameReason.None, "tick, nothing changed: no frame");
+            Assert.True(FramePlanner.Decide(p, FrameReason.None, true, 10.1, 0, inf, 9) == FrameReason.Ui, "tick that changed the tree: one frame");
+            Assert.True(FramePlanner.Decide(p, FrameReason.None, false, 10.1, 10.2, inf, 10.09) == FrameReason.Animation, "tick during a motion: frames go on");
+            Assert.True(FramePlanner.Timeout(p, true, FrameReason.None, false, 10, 0, inf, 10.25, 9) == -1, "background, sleeping: a tick does not wake");
+            p.Background = BackgroundMode.Tick;
+            p.BackgroundHz = 2;
+            Assert.True(FramePlanner.Timeout(p, true, FrameReason.None, false, 10, 0, inf, 10.25, 9) == 500, "background ticking: at its own rate");
+        });
+
+        Program.Add("loop: fixed steps catch up by at most N and drop the rest", () =>
+        {
+            var f = new FixedStep(30, 4);
+            Assert.True(double.IsPositiveInfinity(f.Next), "not started: no wake");
+            Assert.True(f.Advance(1.0) == 1, "the first update gives one step at once");
+            Assert.True(Math.Abs(f.Next - (1.0 + 1 / 30.0)) < 1e-9, "next step one step later");
+            Assert.True(f.Advance(1.01) == 0, "too early: none");
+            Assert.True(f.Advance(1.0 + 1 / 30.0 - 0.001) == 1, "within the slack: due");
+            Assert.True(f.Advance(1.0 + 3 / 30.0 + 0.0001) == 2, "two steps late: two");
+            Assert.True(f.Steps == 4 && f.Dropped == 0, "4 steps, none dropped");
+            double behind = f.Next + 10 / 30.0; // 11 steps due
+            Assert.True(f.Advance(behind) == 4, "far behind: at most 4");
+            Assert.True(f.Dropped == 7, "the other 7 dropped, got " + f.Dropped);
+            Assert.True(Math.Abs(f.Next - (behind + 1 / 30.0)) < 1e-9, "after a drop, the next step is one step from now");
+            f.Reset();
+            Assert.True(f.Advance(100) == 1, "after a reset: one step at once, time away not played out");
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 1000; i++)
+            {
+                f.Advance(100 + i / 60.0);
+            }
+
+            Assert.True(GC.GetAllocatedBytesForCurrentThread() == before, "no allocations");
+            Assert.True(f.Steps == 4 + 4 + 1 + 500 || f.Steps == 4 + 4 + 1 + 499, "60 updates a second over 30 Hz: half of them tick, got " + f.Steps);
+            bool threw = false;
+            try
+            {
+                _ = new FixedStep(0);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                threw = true;
+            }
+
+            Assert.True(threw, "a rate of 0 is refused");
+        });
+
         Program.Add("loop: the tree reports visible changes only", () =>
         {
             UiStyleSheet s = UssParser.Parse(".b:hover { background-color: red; } .c { width: 10px; }");

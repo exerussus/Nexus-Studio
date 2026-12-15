@@ -396,6 +396,26 @@ public static class GameCommands
         c.Data["cpuPercent"] = Math.Round(st.CpuPercent, 1);
         c.Out.Append(GameBridge.App).Append(" (pid ").Append(Environment.ProcessId).Append("), frames ").Append(st.Frames)
             .Append(", ").Append(F(st.Fps)).Append(" fps, CPU ").Append(F(st.CpuPercent)).Append("%\n");
+        // what keeps the app drawing, over the last second
+        FrameReasonCounts r = st.ReasonsPerSecond;
+        c.Data["reasons"] = new JsonObject
+        {
+            ["ui"] = r.Ui, ["animation"] = r.Animation, ["timer"] = r.Timer, ["request"] = r.Request,
+            ["continuous"] = r.Continuous, ["window"] = r.Window,
+        };
+        c.Data["updatesWithoutFrame"] = Math.Round(st.UpdatesWithoutFramePerSecond, 1);
+        c.Out.Append("frames/s by reason: ui ").Append(r.Ui).Append(", animation ").Append(r.Animation).Append(", timer ").Append(r.Timer)
+            .Append(", request ").Append(r.Request).Append(", continuous ").Append(r.Continuous).Append(", window ").Append(r.Window)
+            .Append("; updates without a frame ").Append(F(st.UpdatesWithoutFramePerSecond)).Append("/s\n");
+        ref readonly FixedStep ticks = ref AppRunner.Ticks;
+        if (ticks.IsSet)
+        {
+            c.Data["tickRate"] = Math.Round(1 / ticks.Step, 2);
+            c.Data["ticks"] = ticks.Steps;
+            c.Data["ticksDropped"] = ticks.Dropped;
+            c.Out.Append("ticks ").Append(F((float)(1 / ticks.Step))).Append(" Hz: ").Append(ticks.Steps).Append(" given, ")
+                .Append(ticks.Dropped).Append(" dropped\n");
+        }
         if (T.Views is { } v)
         {
             c.Data["page"] = v.CurrentPage.IsNone ? null : v.IdOf(v.CurrentPage);

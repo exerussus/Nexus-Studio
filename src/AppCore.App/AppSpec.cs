@@ -35,6 +35,13 @@ public unsafe struct AppSpec
     /// <summary>Font atlas (msdf-atlas-gen JSON + raw RGBA) used when the app ships no fonts.json.</summary>
     public string FallbackFontJson, FallbackFontRgba;
     public AppHooks Hooks;
+    /// <summary>
+    /// Steps per second of <see cref="AppHooks.Tick"/> (game logic at a fixed rate, Unity's FixedUpdate); 0 = no ticks.
+    /// A tick that changes nothing on screen draws no frame.
+    /// </summary>
+    public float TickRate;
+    /// <summary>Most ticks one update catches up when the app fell behind (the rest is dropped); 0 = 4.</summary>
+    public int TickCatchUp;
     /// <summary>Modules (game bridge, sound): set up and updated with the app, in this order.</summary>
     public AppModule[]? Modules;
 
@@ -53,8 +60,8 @@ public unsafe struct AppSpec
 }
 
 /// <summary>
-/// The app's code, as static functions (any may be null). A run is: Setup → (Update → views → LateUpdate → Frame)…
-/// → Teardown; a restart is Restart → Teardown → Setup in the same process.
+/// The app's code, as static functions (any may be null). A run is: Setup → (Tick… → Update → views → LateUpdate →
+/// Frame)… → Teardown; a restart is Restart → Teardown → Setup in the same process.
 /// </summary>
 public unsafe struct AppHooks
 {
@@ -70,9 +77,17 @@ public unsafe struct AppHooks
     public delegate*<in AppSignal, void> Signal;
     /// <summary>A control's value changed (toggle, slider, dropdown…).</summary>
     public delegate*<in UiValueChanged, void> Value;
+    /// <summary>
+    /// A fixed step of <see cref="AppSpec.TickRate"/>, given its length in seconds: zero or more times per update, before
+    /// <see cref="Update"/>. Not called in the background; after it, ticking starts over (time away is not played out).
+    /// </summary>
+    public delegate*<double, void> Tick;
     /// <summary>Every update, before the views' update.</summary>
     public delegate*<in AppTime, void> Update;
-    /// <summary>Every update, after the views' update and the events; returns when to wake next (+∞ = no need).</summary>
+    /// <summary>
+    /// Every update, after the views' update and the events; returns when to update next (+∞ = on input only). That
+    /// update draws a frame only if something changed on screen; code that draws outside the tree calls <see cref="AppFrame.Request"/>.
+    /// </summary>
     public delegate*<in AppTime, double> LateUpdate;
     /// <summary>After the app's surface is drawn into the frame (a capture, more drawing).</summary>
     public delegate*<ref FrameContext, void> Frame;
@@ -90,7 +105,7 @@ public unsafe struct AppModule
     public delegate*<void> Setup;
     /// <summary>Every run: before the views are torn down.</summary>
     public delegate*<void> Teardown;
-    /// <summary>Every update; returns when to wake next (+∞ = no need).</summary>
+    /// <summary>Every update; returns when to update next (+∞ = no need); a frame follows only if something changed on screen.</summary>
     public delegate*<double> Update;
     /// <summary>After each drawn frame.</summary>
     public delegate*<void> AfterFrame;

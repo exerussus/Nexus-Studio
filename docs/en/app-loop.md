@@ -43,13 +43,21 @@ In every mode the frame is redrawn when the window needs it: the first frame, a 
 
 Other threads wake the loop with `AppFrame.WakeFromAnyThread()` (or by posting events, see below).
 
+### Waking for an update, not a frame
+
+`AppFrame.WakeAt(time)` wakes the loop and draws a frame then. `AppFrame.TickAt(time)` only wakes it: `OnUpdate` runs,
+and a frame follows only if the update changed something on screen (the tree, a motion, `AppFrame.Request()`). Game
+logic, polling a network client, a countdown that changes a label once a second — all of these want `TickAt`: an app
+whose logic runs 30 times a second but whose screen is still draws no frames at all. `WakeAt` is for what is drawn
+outside the tree and changes with time (a caret blink, a counter drawn in `OnFrame`).
+
 ## Background
 
 `Policy.Background` decides what happens while the app is in the background: `Sleep` (no updates, no frames) or `Tick` (OnUpdate at `BackgroundHz`, nothing drawn). On Android SDL blocks the app thread while paused unless `AppConfig.RunWhilePaused` is set; `Tick` needs it.
 
 ## Counters
 
-`AppFrame.Stats` holds what the loop did: iterations, frames, events, wake-ups without events, why the last frame was drawn (`FrameReason`), the time of each stage of the last frame (styles, layout, draw list, submit), and per second: frames, wake-ups, time asleep, process CPU and bytes allocated.
+`AppFrame.Stats` holds what the loop did: iterations, frames, events, wake-ups without events, updates that drew no frame, why the last frame was drawn (`FrameReason`), the time of each stage of the last frame (styles, layout, draw list, submit), and per second: frames, frames by reason (`ReasonsPerSecond`: UI, animation, timer, request, continuous, window), updates without a frame, wake-ups, time asleep, process CPU and bytes allocated. An app that draws when nothing seems to move shows the reason there; the game bridge prints it in `game.status`.
 
 The optional module `NexusStudio.AppCore.Overlay` (`src/AppCore.Overlay`) draws them in a corner: `StatsOverlay.Enabled = true` and `StatsOverlay.Draw(ref frame, font, scale)` in `OnFrame`. With `StatsOverlay.Live` it wakes the loop once a second so the numbers stay fresh; otherwise it changes nothing about when frames are drawn. An app that does not reference the module does not contain it.
 

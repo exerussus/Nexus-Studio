@@ -3,6 +3,17 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.26.0] — 2026-12-15
+
+### Added
+- Waking for an update without a frame: `AppFrame.TickAt(time)` runs the updates then, and a frame is drawn only if they changed something on screen. `AppFrame.WakeAt` still draws.
+- Fixed ticks, Unity's FixedUpdate: `AppSpec.TickRate` and `AppHooks.Tick(double step)` — game logic at a steady rate that costs no frames while the screen is still. After a stall at most `AppSpec.TickCatchUp` steps (default 4) are caught up and the rest dropped; ticks stop in the background and start over on return. `FixedStep` — the same arithmetic on its own; `AppRunner.Ticks`.
+- Why the app draws: `FrameStats.ReasonsPerSecond` (frames by reason: UI, animation, timer, request, continuous, window) and `UpdatesWithoutFrame`; the bridge's `game.status` prints them with the ticks.
+
+### Changed
+- The wake-ups the runner collects (`LateUpdate`, modules' `Update`, views, boot) are updates (`TickAt`), not frames: a frame follows only a change on screen. Code that draws outside the UI tree in `AppHooks.Frame` asks for its frames with `AppFrame.Request()` or `AppFrame.WakeAt`. The bridge no longer redraws the screen on every update while a call runs.
+- In the background a timer of `TickAt` does not wake an app that sleeps there (`BackgroundMode.Sleep`).
+
 ## [0.25.1] — 2026-12-15
 
 ### Fixed

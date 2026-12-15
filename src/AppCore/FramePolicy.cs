@@ -95,14 +95,25 @@ public static class FramePlanner
 
     /// <summary>Milliseconds to wait for events (-1 = until one comes, 0 = do not sleep).</summary>
     public static int Timeout(in FramePolicy p, bool suspended, FrameReason pending, bool uiChanged, double now, double animateUntil, double wakeAt,
-        double lastFrame)
+        double lastFrame) => Timeout(p, suspended, pending, uiChanged, now, animateUntil, wakeAt, double.PositiveInfinity, lastFrame);
+
+    /// <summary>
+    /// Milliseconds to wait for events (-1 = until one comes, 0 = do not sleep). <paramref name="wakeAt"/> is a timer
+    /// that draws (<see cref="AppFrame.WakeAt"/>), <paramref name="tickAt"/> one that only updates (<see cref="AppFrame.TickAt"/>):
+    /// both end the wait, only the first is a reason to draw (<see cref="Decide"/> is not given the tick).
+    /// </summary>
+    public static int Timeout(in FramePolicy p, bool suspended, FrameReason pending, bool uiChanged, double now, double animateUntil, double wakeAt,
+        double tickAt, double lastFrame)
     {
         double due;
         if (suspended)
         {
+            // in the background the app's ticks do not wake it: it sleeps, or updates at BackgroundHz (BackgroundMode.Tick)
             due = p.Background == BackgroundMode.Tick && p.BackgroundHz > 0 ? now + 1.0 / p.BackgroundHz : double.PositiveInfinity;
             return ToMs(Math.Min(due, wakeAt), now);
         }
+
+        wakeAt = Math.Min(wakeAt, tickAt);
 
         double next = lastFrame + p.FrameInterval;
         bool wantFrame = p.Mode switch

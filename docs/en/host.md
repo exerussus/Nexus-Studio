@@ -206,7 +206,7 @@ The game's commands:
 
 | Command | What |
 | --- | --- |
-| `game.status`, `game.ready [--timeout s]` | the game's state; wait until nothing is booting, restarting or switching pages |
+| `game.status`, `game.ready [--timeout s]` | the game's state (frames per second by reason, updates without a frame, fixed ticks); wait until nothing is booting, restarting or switching pages |
 | `game.logs [--last N] [--since line] [--grep text] [--errors]` | the game's log (the last 2000 lines are kept; `data.next` is the line to continue from) |
 | `game.counts` | event readers, textures, surfaces, managed bytes, restarts: for a leak check around a restart |
 | `game.gc` | a full compacting collection: managed memory before and after (what is live, what was garbage), committed bytes |

@@ -85,6 +85,38 @@ public struct FrameStats
     /// <summary>Process CPU time over wall time, percent (all threads; 100 = one core).</summary>
     public float CpuPercent;
     public long AllocBytesPerSecond;
+    /// <summary>Updates that ended without a frame (a tick or a timer that changed nothing), in total and per second.</summary>
+    public long UpdatesWithoutFrame;
+    public float UpdatesWithoutFramePerSecond;
+    /// <summary>Frames of the last second by reason (a frame with several reasons counts in each): what keeps the app drawing.</summary>
+    public FrameReasonCounts ReasonsPerSecond;
+}
+
+/// <summary>Frames counted by reason (<see cref="FrameStats.ReasonsPerSecond"/>).</summary>
+public struct FrameReasonCounts
+{
+    /// <summary>The UI tree changed (text, styles, pins, layout).</summary>
+    public int Ui;
+    /// <summary>A motion, a transition or <see cref="AppFrame.Animate"/> was running.</summary>
+    public int Animation;
+    /// <summary>A timer of <see cref="AppFrame.WakeAt"/> was due.</summary>
+    public int Timer;
+    /// <summary><see cref="AppFrame.Request"/>.</summary>
+    public int Request;
+    /// <summary>The frame mode draws all the time (Continuous, Limited).</summary>
+    public int Continuous;
+    /// <summary>The window needed it: the first frame, a resize, exposed content, a resume.</summary>
+    public int Window;
+
+    internal void Add(FrameReason r)
+    {
+        if ((r & FrameReason.Ui) != 0) Ui++;
+        if ((r & FrameReason.Animation) != 0) Animation++;
+        if ((r & FrameReason.Timer) != 0) Timer++;
+        if ((r & FrameReason.Request) != 0) Request++;
+        if ((r & FrameReason.Continuous) != 0) Continuous++;
+        if ((r & FramePolicy.Mandatory) != 0) Window++;
+    }
 }
 
 /// <summary>Frame policy and requests: what decides when frames are drawn.</summary>
@@ -95,6 +127,7 @@ public static class AppFrame
     internal static FrameReason Pending = FrameReason.First;
     internal static double AnimateUntil;
     internal static double WakeTime = double.PositiveInfinity;
+    internal static double TickTime = double.PositiveInfinity;
     internal static FrameStats StatsData;
 
     /// <summary>Asks for a frame (OnDemand and Manual modes).</summary>
@@ -106,10 +139,17 @@ public static class AppFrame
     /// <summary>Wakes the loop at a time (seconds since start) and draws a frame then; the earliest call wins.</summary>
     public static void WakeAt(double time) => WakeTime = Math.Min(WakeTime, time);
 
+    /// <summary>
+    /// Wakes the loop at a time for an update only: a frame is drawn then only if something changed (the UI tree, a
+    /// running motion, <see cref="Request"/>). For game logic, timers and polling; the earliest call wins.
+    /// </summary>
+    public static void TickAt(double time) => TickTime = Math.Min(TickTime, time);
+
     /// <summary>Forgets timers and animations asked for so far (an app restarting); the next frame is drawn at once.</summary>
     public static void ResetTimers()
     {
         WakeTime = double.PositiveInfinity;
+        TickTime = double.PositiveInfinity;
         AnimateUntil = 0;
         Pending |= FrameReason.Request;
     }
@@ -237,7 +277,8 @@ public static unsafe class AppLoop
         double lastFrame = -1e9, lastUpdate = Nx.Time();
         long iteration = 0;
         double secondStart = lastUpdate, sleptInSecond = 0;
-        long framesAtSecond = 0, iterationsAtSecond = 0;
+        long framesAtSecond = 0, iterationsAtSecond = 0, idleAtSecond = 0;
+        var reasonsInSecond = new FrameReasonCounts();
         TimeSpan cpuAtSecond = Environment.CpuUsage.TotalTime;
         long allocAtSecond = GC.GetAllocatedBytesForCurrentThread();
         ref FrameStats st = ref AppFrame.StatsData;
@@ -253,7 +294,8 @@ public static unsafe class AppLoop
 
             double now = Nx.Time();
             bool uiChanged = UiChanged();
-            int timeout = FramePlanner.Timeout(p, Suspended, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil, AppFrame.WakeTime, lastFrame);
+            int timeout = FramePlanner.Timeout(p, Suspended, AppFrame.Pending, uiChanged, now, AppFrame.AnimateUntil, AppFrame.WakeTime,
+                AppFrame.TickTime, lastFrame);
             long w0 = Stopwatch.GetTimestamp();
             int n;
             fixed (NxEvent* ev = Events)
@@ -321,6 +363,12 @@ public static unsafe class AppLoop
                 AppFrame.WakeTime = double.PositiveInfinity;
             }
 
+            // a due tick only runs the updates below; whether a frame follows is up to what they changed
+            if (now >= AppFrame.TickTime - FramePlanner.Slack)
+            {
+                AppFrame.TickTime = double.PositiveInfinity;
+            }
+
             for (int i = 0; i < surfaceCount; i++)
             {
                 surfaces[i].UpdateInput(now);
@@ -360,11 +408,16 @@ public static unsafe class AppLoop
                     // consumed before drawing: the frame may ask for new ones (a timer, a request)
                     AppFrame.Pending = FrameReason.None;
                     DrawFrame(ref app, reasons, time, clear, styleUs, ref st);
+                    reasonsInSecond.Add(reasons);
                     lastFrame = now;
                 }
-                else if (timerDue)
+                else
                 {
-                    AppFrame.WakeAt(now); // held back by the rate cap: the timer stays due
+                    st.UpdatesWithoutFrame++;
+                    if (timerDue)
+                    {
+                        AppFrame.WakeAt(now); // held back by the rate cap: the timer stays due
+                    }
                 }
             }
 
@@ -378,6 +431,10 @@ public static unsafe class AppLoop
                 st.SleepPercent = (float)Math.Clamp(sleptInSecond / elapsed * 100, 0, 100);
                 st.CpuPercent = (float)((cpu - cpuAtSecond).TotalSeconds / elapsed * 100);
                 st.AllocBytesPerSecond = (long)((alloc - allocAtSecond) / elapsed);
+                st.UpdatesWithoutFramePerSecond = (float)((st.UpdatesWithoutFrame - idleAtSecond) / elapsed);
+                st.ReasonsPerSecond = reasonsInSecond;
+                reasonsInSecond = default;
+                idleAtSecond = st.UpdatesWithoutFrame;
                 framesAtSecond = st.Frames;
                 iterationsAtSecond = st.Iterations;
                 cpuAtSecond = cpu;
