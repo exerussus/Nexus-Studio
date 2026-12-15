@@ -16,12 +16,14 @@ FetchContent_Declare(SDL3
     GIT_TAG release-3.4.22
     GIT_SHALLOW TRUE)
 # sokol, pinned commit
-# + patches/sokol-formats.patch: BC1 sRGB, ASTC 5x5 / 6x6 / 8x8 (formats the texture import step makes); applied once
-#   (a second run finds it applied and keeps the sources as they are)
+# + patches/sokol-formats.patch: BC1 sRGB, ASTC 5x5 / 6x6 / 8x8 (formats the texture import step makes),
+#   ASTC found by its native GLES name; the patch's hash is in the command, so a changed patch is applied again
+file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/patches/sokol-formats.patch" NX_SOKOL_PATCH_HASH)
 FetchContent_Declare(sokol
     GIT_REPOSITORY https://github.com/floooh/sokol.git
     GIT_TAG 51ef5c64c42898a9113564830f0a93457cbff426
-    PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/sokol-formats.patch" -P "${CMAKE_CURRENT_SOURCE_DIR}/patches/apply.cmake")
+    PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${CMAKE_CURRENT_SOURCE_DIR}/patches/sokol-formats.patch"
+        "-DPATCH_HASH=${NX_SOKOL_PATCH_HASH}" -P "${CMAKE_CURRENT_SOURCE_DIR}/patches/apply.cmake")
 # stb (image decoding), pinned commit
 FetchContent_Declare(stb
     GIT_REPOSITORY https://github.com/nothings/stb.git

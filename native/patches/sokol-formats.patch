@@ -1,5 +1,5 @@
 diff --git a/sokol_gfx.h b/sokol_gfx.h
-index 8ab7f39..08f8ebf 100644
+index 8ab7f39..9aeeca6 100644
 --- a/sokol_gfx.h
 +++ b/sokol_gfx.h
 @@ -2745,6 +2745,13 @@ typedef enum sg_pixel_format {
@@ -150,7 +150,17 @@ index 8ab7f39..08f8ebf 100644
  }
  
  _SOKOL_PRIVATE void _sg_gl_init_limits(void) {
-@@ -15005,6 +15081,7 @@ _SOKOL_PRIVATE DXGI_FORMAT _sg_d3d11_base_pixel_format(sg_pixel_format fmt) {
+@@ -11789,6 +11865,9 @@ _SOKOL_PRIVATE void _sg_gl_init_caps_gles3(void) {
+                 has_etc2 = true;
+             } else if (strstr(ext, "_compressed_texture_astc")) {
+                 has_astc = true;
++            } else if (strstr(ext, "_texture_compression_astc_ldr")) {
++                // native GLES names the extension GL_KHR_texture_compression_astc_ldr
++                has_astc = true;
+             } else if (strstr(ext, "_color_buffer_float")) {
+                 has_colorbuffer_float = true;
+             } else if (strstr(ext, "_color_buffer_half_float")) {
+@@ -15005,6 +15084,7 @@ _SOKOL_PRIVATE DXGI_FORMAT _sg_d3d11_base_pixel_format(sg_pixel_format fmt) {
          case SG_PIXELFORMAT_DEPTH16:        return DXGI_FORMAT_R16_TYPELESS;
          case SG_PIXELFORMAT_DEPTH32F:       return DXGI_FORMAT_R32_TYPELESS;
          case SG_PIXELFORMAT_BC1_RGBA:       return DXGI_FORMAT_BC1_UNORM;

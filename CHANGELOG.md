@@ -3,6 +3,12 @@
 All notable changes to the engine. Versions follow `major.minor.patch`: minor adds features, patch fixes bugs.
 Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## [0.25.1] — 2026-12-15
+
+### Fixed
+- Android: ASTC textures went to the GPU unpacked to RGBA8 (4–9 times the memory). sokol looks for ASTC support on GLES3 only by the WebGL extension name; `native/patches/sokol-formats.patch` adds the native one, `GL_KHR_texture_compression_astc_ldr`. The core now logs once when it has to unpack ASTC.
+- A changed sokol patch is applied again: the patch step restores the pinned sources first and its command carries the patch's hash. Before, a build folder kept the patch it was first configured with.
+
 ## [0.25.0] — 2026-12-15
 
 ### Added

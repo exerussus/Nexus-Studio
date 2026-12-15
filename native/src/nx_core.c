@@ -504,6 +504,11 @@ static uint32_t nx_texture_load_container(const uint8_t* d, size_t size, int32_t
             return 0;
         }
         /* no ASTC on this device: unpack every level to RGBA8 (as the GPU would decode it) */
+        static bool told = false;
+        if (!told) {
+            told = true;
+            SDL_Log("nx: the GPU cannot sample ASTC textures: they are unpacked to RGBA8 (about 4-9x the memory)");
+        }
         size_t total = 0;
         lw = w;
         lh = h;

@@ -1,8 +1,9 @@
-# Applies a patch to fetched sources once: cmake -DPATCH=<file> -P apply.cmake (run in the sources' folder).
-# Already applied (it reverses cleanly): nothing to do; otherwise it must apply cleanly.
-execute_process(COMMAND git apply --ignore-whitespace --reverse --check "${PATCH}" RESULT_VARIABLE applied OUTPUT_QUIET ERROR_QUIET)
-if(applied EQUAL 0)
-    return()
+# Applies a patch to fetched sources: cmake -DPATCH=<file> -P apply.cmake (run in the sources' folder, a git clone).
+# The sources go back to the pinned commit first, so a changed patch replaces the old one instead of stacking on it.
+# The patch step runs again when the patch changes: its hash is part of the step's command (see native/CMakeLists.txt).
+execute_process(COMMAND git checkout -- . RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "could not restore the pinned sources before patching: ${PATCH}")
 endif()
 execute_process(COMMAND git apply --ignore-whitespace "${PATCH}" RESULT_VARIABLE result)
 if(NOT result EQUAL 0)
